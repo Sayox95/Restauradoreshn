@@ -31,7 +31,7 @@ import {
   Save,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { CajaError, Cargando, Vacio } from '@components/ui';
 import { useConfirmar } from '@components/confirm-dialog';
 import {
@@ -74,6 +74,18 @@ const NO_SE_EDITAN = new Set(['firma_img', 'fotos']);
 
 const motivoEsquema = editarVisitaEsquema.pick({ motivo: true });
 
+/**
+ * Vuelve al detalle. Si se entró desde él, retrocede en el historial (no agrega otra entrada: si no,
+ * «Volver» caería en el mismo detalle, lineamientos §19); si se entró directo, reemplaza la edición.
+ */
+function useVolverAlDetalle(id: number) {
+  const navegar = useNavigate();
+  const desdeDetalle = !!(useLocation().state as { desdeDetalle?: boolean })
+    ?.desdeDetalle;
+  return () =>
+    desdeDetalle ? navegar(-1) : navegar(urlVisita(id), { replace: true });
+}
+
 export function EditarVisita() {
   const id = Number(useParams().id);
   const consulta = useInspeccion(id);
@@ -98,7 +110,7 @@ function Editor({ d }: { d: VisitaDetalle }) {
   const { data: cat } = useCatalogosVisita();
   const avisar = useAvisos();
   const confirmar = useConfirmar();
-  const navegar = useNavigate();
+  const volverAlDetalle = useVolverAlDetalle(d.id);
   const numFotos = d.datos.num_fotos ?? d.fotos.length;
   const obsOriginal = useMemo(() => obsDe(d.fotos), [d.fotos]);
 
@@ -261,7 +273,7 @@ function Editor({ d }: { d: VisitaDetalle }) {
       if (!si) return;
     }
     marcarTrabajo('edicion', false);
-    navegar(urlVisita(d.id), { replace: true });
+    volverAlDetalle();
   };
 
   const set = (c: Cambios) => setB(prev => ({ ...prev, ...c }) as Borrador);
@@ -678,7 +690,7 @@ function Confirmar({
   const editar = useEditarInspeccion();
   const intento = useClaveIntento();
   const avisar = useAvisos();
-  const navegar = useNavigate();
+  const volverAlDetalle = useVolverAlDetalle(d.id);
   const motivo = form.watch('motivo') ?? '';
   const guardar = form.handleSubmit(async ({ motivo }) => {
     setError(null);
@@ -699,7 +711,7 @@ function Confirmar({
       intento.renovar();
       marcarTrabajo('edicion', false);
       avisar('Inspección actualizada');
-      navegar(urlVisita(d.id), { replace: true });
+      volverAlDetalle();
     } catch (e) {
       setError(mensajeError(e));
     }

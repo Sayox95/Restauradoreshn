@@ -496,6 +496,7 @@ export function VerVisita() {
           <div className="tarjeta mb-3 overflow-hidden">
             <Link
               to={urlEditarVisita(d.id)}
+              state={{ desdeDetalle: true }}
               className="flex min-h-[56px] w-full items-center justify-center gap-2 px-4 py-3 hover:bg-slate-50"
             >
               <Pencil className="h-5 w-5 shrink-0 text-marca-600" aria-hidden />
