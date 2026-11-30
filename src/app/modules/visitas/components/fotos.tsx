@@ -19,9 +19,13 @@ function Miniatura({ foto }: { foto: FotoLocal }) {
     return () => URL.revokeObjectURL(u);
   }, [foto]);
   return url ? (
-    <img src={url} alt="" className="h-36 w-full rounded-t-xl object-cover" />
+    <img
+      src={url}
+      alt=""
+      className="aspect-[4/3] w-full rounded-t-xl object-cover"
+    />
   ) : (
-    <div className="flex h-36 items-center justify-center rounded-t-xl bg-slate-100 text-slate-400">
+    <div className="flex aspect-[4/3] items-center justify-center rounded-t-xl bg-slate-100 text-slate-400">
       <ImageOff className="h-8 w-8" />
     </div>
   );
@@ -102,84 +106,115 @@ export function Fotos({
       onCambio(fotos.filter((_, j) => j !== i));
   };
 
+  const botones = (principal: boolean) => (
+    <div className="flex gap-2">
+      <button
+        type="button"
+        className={`${principal ? 'btn-primario' : 'btn-secundario'} min-h-[46px] flex-1 px-2 text-sm`}
+        onClick={() => camara.current?.click()}
+      >
+        <Camera className="h-5 w-5" aria-hidden /> Tomar foto
+      </button>
+      <button
+        type="button"
+        className="btn-secundario min-h-[46px] flex-1 px-2 text-sm"
+        onClick={() => galeria.current?.click()}
+      >
+        <Images className="h-5 w-5" aria-hidden /> Galería
+      </button>
+    </div>
+  );
+  const preparando = (
+    <Loader2
+      className="mx-auto h-7 w-7 animate-spin text-slate-500"
+      aria-label="Preparando las fotos"
+    />
+  );
+
   return (
     <div
       data-campo="fotos"
       className={falta ? 'rounded-xl bg-rose-50 p-2 ring-1 ring-rose-300' : ''}
     >
-      <p className="mb-3 text-sm text-slate-600">
-        1 fotografía obligatoria y hasta {MAX_FOTOS - 1} adicionales. Se guardan
-        en su resolución original.
-      </p>
-      <div className="grid grid-cols-2 gap-3">
-        {fotos.map((f, i) => (
-          <div key={i} className="tarjeta overflow-hidden">
-            <Miniatura foto={f} />
-            <div className="flex items-start gap-1 p-2">
-              <p className="min-w-0 flex-1 text-xs text-slate-600">
-                <span className="font-semibold text-slate-800">
-                  Foto {i + 1}
-                </span>
-                {f.observacion
-                  ? ` · ${f.observacion}`
-                  : ` · ${MB(f.original.size)}`}
-              </p>
-              <button
-                type="button"
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                aria-label={`Observación de la foto ${i + 1}`}
-                onClick={() => {
-                  setObs(f.observacion ?? '');
-                  setEditando(i);
-                }}
-              >
-                <Pencil className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
-                aria-label={`Quitar la foto ${i + 1}`}
-                onClick={() => quitar(i)}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        ))}
-        {disponibles > 0 && (
-          <div className="flex min-h-[180px] flex-col items-stretch justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-white p-3 text-slate-500">
-            {procesando ? (
-              <Loader2
-                className="mx-auto h-7 w-7 animate-spin"
-                aria-label="Preparando las fotos"
-              />
-            ) : (
-              <>
-                <p className="text-center text-sm font-semibold text-slate-700">
-                  {fotos.length ? 'Agregar foto' : 'Foto 1 (obligatoria)'}
-                </p>
-                <button
-                  type="button"
-                  className="btn-secundario min-h-[44px] px-2 text-sm"
-                  onClick={() => camara.current?.click()}
-                >
-                  <Camera className="h-5 w-5" aria-hidden /> Tomar foto
-                </button>
-                <button
-                  type="button"
-                  className="btn-secundario min-h-[44px] px-2 text-sm"
-                  onClick={() => galeria.current?.click()}
-                >
-                  <Images className="h-5 w-5" aria-hidden /> Galería
-                </button>
-                <p className="text-center text-xs">
-                  {disponibles} disponible(s)
-                </p>
-              </>
-            )}
-          </div>
-        )}
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <p className="text-sm text-slate-500">
+          Se guardan en su resolución original.
+        </p>
+        <span className="shrink-0 text-sm font-semibold text-slate-500">
+          {fotos.length} de {MAX_FOTOS}
+        </span>
       </div>
+      {fotos.length === 0 ? (
+        // Sin fotos: el recuadro ocupa todo el ancho, con la cámara como acción principal.
+        <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white px-4 py-6 text-center">
+          {procesando ? (
+            preparando
+          ) : (
+            <>
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-marca-50 text-marca-600">
+                <Camera className="h-6 w-6" aria-hidden />
+              </span>
+              <p className="mb-4 mt-3 text-sm font-semibold text-slate-700">
+                Agregue la foto 1 <span className="text-rose-600">*</span>
+              </p>
+              <div className="mx-auto max-w-md">{botones(true)}</div>
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            {fotos.map((f, i) => (
+              <div key={i} className="tarjeta overflow-hidden">
+                <Miniatura foto={f} />
+                <div className="flex items-start gap-1 p-2">
+                  <p className="min-w-0 flex-1 text-xs text-slate-600">
+                    <span className="font-semibold text-slate-800">
+                      Foto {i + 1}
+                    </span>
+                    {f.observacion
+                      ? ` · ${f.observacion}`
+                      : ` · ${MB(f.original.size)}`}
+                  </p>
+                  <button
+                    type="button"
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                    aria-label={`Observación de la foto ${i + 1}`}
+                    onClick={() => {
+                      setObs(f.observacion ?? '');
+                      setEditando(i);
+                    }}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                    aria-label={`Quitar la foto ${i + 1}`}
+                    onClick={() => quitar(i)}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          {disponibles > 0 && (
+            <div className="mt-3 rounded-2xl border-2 border-dashed border-slate-300 bg-white p-3">
+              {procesando ? (
+                preparando
+              ) : (
+                <>
+                  <p className="mb-2 text-center text-xs text-slate-500">
+                    Puede agregar {disponibles} más
+                  </p>
+                  {botones(false)}
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
       {/* Cámara: abre la cámara trasera. Galería: sin `capture`, elige fotos ya tomadas (varias a la vez). */}
       <input
         ref={camara}
