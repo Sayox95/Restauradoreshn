@@ -75,8 +75,10 @@ describe('migraciones', () => {
       '0014_editar_inspecciones.sql',
       '0015_marca_edicion.sql',
       '0016_roles_propios.sql',
+      '0017_quitar_columnas_sin_uso.sql',
     ]);
-    expect((await columnas())!.n).toBe(100);
+    // 0017 quita las 6 columnas sin uso del formulario anterior.
+    expect((await columnas())!.n).toBe(94);
     // La visita anterior queda «registrada» y la ve quien puede consultar todas.
     const lista = (
       await t.pedir('GET', '/api/v1/visitas', { cookie: sup.cookie })

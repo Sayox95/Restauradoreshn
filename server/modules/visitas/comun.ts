@@ -55,7 +55,6 @@ export const COLUMNAS_DATOS = [
   'antena_modem2',
   'tipo_antena2',
   'tec_modem2',
-  'tablero_marca',
   'tablero_campos',
   'ajuste_activo',
   'alarma_presente',
@@ -131,7 +130,6 @@ export function filaAVisita(f: Record<string, unknown>): Visita {
   d.materiales = json(f.materiales_json, []);
   d.personal = json(f.personal_json, []);
   for (const c of [
-    'tablero_marca',
     'materiales_json',
     'materiales_resumen',
     'personal_json',

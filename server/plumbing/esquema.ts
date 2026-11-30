@@ -161,6 +161,15 @@ export const ROLES_PROPIOS = [
   `UPDATE usuarios SET permisos_personalizados = 0 WHERE permisos_personalizados = 1`,
 ];
 
+export const QUITAR_COLUMNAS_SIN_USO = [
+  `ALTER TABLE registros DROP COLUMN reset_alarma`,
+  `ALTER TABLE registros DROP COLUMN battery_test_med`,
+  `ALTER TABLE registros DROP COLUMN c_apert_fase`,
+  `ALTER TABLE registros DROP COLUMN c_apert_neutro`,
+  `ALTER TABLE registros DROP COLUMN obs_responsable`,
+  `ALTER TABLE registros DROP COLUMN tablero_marca`,
+];
+
 const existeTabla = (tabla: string) => async (env: Env) =>
   !!(await env.DB.prepare(
     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -273,6 +282,14 @@ export const CAMBIOS: Cambio[] = [
     migracion: '0016_roles_propios.sql',
     sentencias: ROLES_PROPIOS,
     yaAplicado: existeColumna('roles', 'nivel'),
+  },
+  {
+    migracion: '0017_quitar_columnas_sin_uso.sql',
+    sentencias: QUITAR_COLUMNAS_SIN_USO,
+    // Aplicada cuando ya no queda ninguna (una base que nunca las tuvo tampoco la necesita).
+    yaAplicado: async env =>
+      !(await existeColumna('registros', 'reset_alarma')(env)) &&
+      !(await existeColumna('registros', 'tablero_marca')(env)),
   },
 ];
 

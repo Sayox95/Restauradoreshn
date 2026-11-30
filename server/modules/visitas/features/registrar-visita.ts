@@ -26,7 +26,6 @@ export function valores(
     ...(v as unknown as Record<string, unknown>),
     has_modem1: unoCero(v.has_modem1),
     has_modem2: unoCero(v.has_modem2),
-    tablero_marca: v.marca_reconectador,
     tablero_campos: JSON.stringify(v.tablero_campos),
     materiales_json: JSON.stringify(v.materiales),
     materiales_resumen: resumenMateriales(v.materiales),
