@@ -3,7 +3,7 @@
  * páginas no lo llaman directo). Al migrar a TI solo cambian estos hooks.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { listarCargos, listarUsuarios, verUsuario } from '../api';
+import { listarCargos, listarRoles, listarUsuarios, verUsuario } from '../api';
 
 /** Todas las cuentas (solicitudes, activas e inactivas). */
 export const useUsuarios = (habilitado = true) =>
@@ -20,6 +20,10 @@ export const useUsuario = (id: number) =>
 /** Cargos activos del catálogo para elegir en la cuenta. */
 export const useCargos = () =>
   useQuery({ queryKey: ['usuarios', 'cargos'], queryFn: listarCargos });
+
+/** Roles vigentes (del sistema y propios) para elegir en las cuentas y administrarlos. */
+export const useRoles = () =>
+  useQuery({ queryKey: ['usuarios', 'roles'], queryFn: listarRoles });
 
 /** Vuelve a pedir la lista de cuentas y, si se indica, la ficha de una (después de un cambio). */
 export function useRecargarUsuarios() {

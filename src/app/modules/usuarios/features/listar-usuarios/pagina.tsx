@@ -1,5 +1,4 @@
 import { type EstadoCuenta } from '@shared/constantes';
-import { resumenAcceso } from '@shared/permisos';
 import { Check, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { type Columna, Tabla } from '@components/tabla';
@@ -107,8 +106,8 @@ const COLUMNAS: Columna<Usuario>[] = [
     celda: u => <span className="font-mono">{u.usuario}</span>,
   },
   {
-    titulo: 'Perfil',
-    celda: u => resumenAcceso(u.rol, u.permisos_personalizados),
+    titulo: 'Roles',
+    celda: u => nombresRoles(u),
   },
   { titulo: 'Cargo', celda: u => u.cargo ?? '—' },
   { titulo: 'Estado', celda: u => <BadgeCuenta estado={u.estado} /> },
@@ -119,6 +118,10 @@ const COLUMNAS: Columna<Usuario>[] = [
   },
 ];
 
+/** Sus roles en palabras («Supervisor, Jefe de zona»). */
+const nombresRoles = (u: Usuario) =>
+  u.roles.map(r => r.nombre).join(', ') || '—';
+
 function TarjetaUsuario({ u }: { u: Usuario }) {
   return (
     <div className="flex items-center gap-3">
@@ -126,8 +129,7 @@ function TarjetaUsuario({ u }: { u: Usuario }) {
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold text-slate-900">{u.nombre}</p>
         <p className="truncate text-sm text-slate-500">
-          <span className="font-mono">{u.usuario}</span> ·{' '}
-          {resumenAcceso(u.rol, u.permisos_personalizados)}
+          <span className="font-mono">{u.usuario}</span> · {nombresRoles(u)}
         </p>
       </div>
       {u.estado !== 'activa' && <BadgeCuenta estado={u.estado} />}

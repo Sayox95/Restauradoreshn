@@ -74,6 +74,7 @@ describe('migraciones', () => {
       '0013_idempotencia.sql',
       '0014_editar_inspecciones.sql',
       '0015_marca_edicion.sql',
+      '0016_roles_propios.sql',
     ]);
     expect((await columnas())!.n).toBe(100);
     // La visita anterior queda «registrada» y la ve quien puede consultar todas.
@@ -93,7 +94,7 @@ describe('migraciones', () => {
     ).toBe(201);
   });
 
-  it('las cuentas con roles por módulo vuelven a un rol por perfil sin perder ni ganar permisos', async () => {
+  it('las cuentas con roles por módulo y con permisos a la medida pasan a roles sin perder ni ganar permisos', async () => {
     const t = await crearEntorno(6);
     const P = {
       registrar: 'utcd_restauradores_visitas_registrar',
@@ -120,31 +121,38 @@ describe('migraciones', () => {
         'SELECT usuario_id, rol_codigo FROM usuario_roles ORDER BY usuario_id',
       ).all()
     ).results;
+    // 0007 dejó la cuenta mixta con permisos a la medida; 0016 la pasa a un rol propio con esos permisos.
     expect(roles).toEqual([
       { usuario_id: 1, rol_codigo: 'utcd_restauradores_administrador' },
       { usuario_id: 2, rol_codigo: 'utcd_restauradores_tecnico' },
-      { usuario_id: 3, rol_codigo: 'utcd_restauradores_administrador' },
+      { usuario_id: 3, rol_codigo: 'utcd_restauradores_personalizado_3' },
     ]);
-    const personalizados = (
-      await t.DB.prepare(
-        'SELECT id, permisos_personalizados AS p FROM usuarios ORDER BY id',
-      ).all()
-    ).results;
-    expect(personalizados).toEqual([
-      { id: 1, p: 0 },
-      { id: 2, p: 0 },
-      { id: 3, p: 1 },
-    ]);
-    // La cuenta mixta (técnico + catálogos) conserva exactamente esos permisos, a la medida.
+    expect(
+      (await t.DB.prepare(
+        'SELECT COUNT(*) AS n FROM usuarios WHERE permisos_personalizados = 1',
+      ).first<{ n: number }>())!.n,
+    ).toBe(0);
+    // La cuenta mixta (técnico + catálogos) conserva exactamente esos permisos, ahora por su rol.
     const mixto = (
       await t.DB.prepare(
-        'SELECT permiso_codigo FROM usuario_permisos WHERE usuario_id = 3 ORDER BY permiso_codigo',
+        "SELECT permiso_codigo FROM rol_permisos WHERE rol_codigo = 'utcd_restauradores_personalizado_3' ORDER BY permiso_codigo",
       ).all()
     ).results;
     expect(mixto).toEqual([
       { permiso_codigo: P.catalogos },
       { permiso_codigo: P.registrar },
     ]);
+    expect(
+      await t.DB.prepare(
+        "SELECT nombre, sistema, nivel FROM roles WHERE codigo = 'utcd_restauradores_personalizado_3'",
+      ).first(),
+    ).toEqual({ nombre: 'Personalizado mixto', sistema: 0, nivel: 3 });
+    // El respaldo de los permisos a la medida queda en la base.
+    expect(
+      (await t.DB.prepare(
+        'SELECT COUNT(*) AS n FROM respaldo_usuario_permisos WHERE usuario_id = 3',
+      ).first<{ n: number }>())!.n,
+    ).toBe(2);
     expect(
       await t.DB.prepare(
         "SELECT 1 FROM roles WHERE codigo IN ('utcd_restauradores_admin_usuarios', 'utcd_restauradores_admin_catalogos')",

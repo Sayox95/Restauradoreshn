@@ -8,6 +8,9 @@ const ListarUsuarios = lazy(() =>
     default: m.Usuarios,
   })),
 );
+const Roles = lazy(() =>
+  import('./features/roles/pagina').then(m => ({ default: m.Roles })),
+);
 const VerUsuario = lazy(() =>
   import('./features/ver-usuario/pagina').then(m => ({
     default: m.VerUsuario,
@@ -22,6 +25,15 @@ export const rutasUsuarios = [
     element={
       <AuthRoute access={[PermisosUsuarios.Gestionar]}>
         <ListarUsuarios />
+      </AuthRoute>
+    }
+  />,
+  <Route
+    key="roles"
+    path="admin/roles"
+    element={
+      <AuthRoute access={[PermisosUsuarios.Gestionar]}>
+        <Roles />
       </AuthRoute>
     }
   />,

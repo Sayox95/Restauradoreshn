@@ -49,7 +49,8 @@ INSERT INTO usuario_roles (usuario_id, rol_codigo) SELECT id, 'utcd_restauradore
 ```
 
 3. Ingrese. Desde **Administración → Usuarios** aprueba las demás solicitudes y elige su
-   **perfil** (Técnico, Supervisor o Administrador); si hace falta, ajusta sus **permisos** uno por uno.
+   **roles** (Técnico, Supervisor, Administrador o los roles propios de **Administración → Roles**);
+   una cuenta puede tener varios y suma sus permisos.
 
 ## Opcional · Tiempo real
 

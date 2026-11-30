@@ -1,26 +1,18 @@
-/** Piezas comunes de la gestión de cuentas: estado, perfil y permisos, contraseña temporal y formularios. */
+/** Piezas comunes de la gestión de cuentas: estado, roles, contraseña temporal y formularios. */
 import {
   DOMINIO_CORREO,
   ESTADO_CUENTA_ETIQUETA,
   PATRON_USUARIO,
-  ROL_ETIQUETA,
-  ROLES,
   type EstadoCuenta,
-  type Rol,
   usuarioDeCorreo,
 } from '@shared/constantes';
 import {
   usuarioCrearEsquema,
   usuarioEditarFormEsquema,
 } from '@shared/esquemas';
-import {
-  igualAlPerfil,
-  MODULOS,
-  type Permiso,
-  permisosDePerfil,
-} from '@shared/permisos';
+import { MODULOS, ROL_INICIAL } from '@shared/permisos';
 import { Check, Copy, KeyRound, Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   CampoForm,
   ErrorServidor,
@@ -31,7 +23,7 @@ export { Avatar } from '@components/avatar';
 import { useAvisos } from '@components/toast';
 import { mensajeError } from '@common/http/api';
 import { useClaveIntento } from '@common/http/clave-intento';
-import { TONO_CUENTA, TONO_PERSONALIZADO } from '@common/tonos';
+import { TONO_CUENTA } from '@common/tonos';
 import {
   aprobarCuenta,
   crearUsuario,
@@ -39,7 +31,7 @@ import {
   editarUsuario,
   type Usuario,
 } from '@modules/usuarios/api';
-import { useCargos, useRecargarUsuarios } from '../hooks/useUsuarios';
+import { useCargos, useRecargarUsuarios, useRoles } from '../hooks/useUsuarios';
 
 export function BadgeCuenta({ estado }: { estado: EstadoCuenta }) {
   return (
@@ -51,120 +43,110 @@ export function BadgeCuenta({ estado }: { estado: EstadoCuenta }) {
   );
 }
 
-/**
- * Acceso de una cuenta: perfil y permisos. El perfil es la plantilla: al elegirlo se marcan sus
- * permisos, y luego se puede marcar o desmarcar cada uno, agrupados por módulo.
- */
-export function CamposAcceso({
-  rol,
-  permisos,
-  onRol,
-  onPermisos,
+/** Nombre de cada permiso, para decir en palabras qué podrá hacer la cuenta. */
+const NOMBRE_PERMISO = new Map<string, string>(
+  MODULOS.flatMap(m => m.permisos.map(p => [p.codigo, p.nombre] as const)),
+);
+
+/** Casilla de la lista (roles o permisos): grande para el dedo, con su texto al lado. */
+export function Casilla({
+  marcada,
+  onCambio,
+  children,
+  bloqueada,
 }: {
-  rol: Rol;
-  permisos: string[];
-  onRol: (r: Rol) => void;
-  onPermisos: (p: string[]) => void;
+  marcada: boolean;
+  onCambio: () => void;
+  children: ReactNode;
+  bloqueada?: boolean;
 }) {
-  const aMedida = !igualAlPerfil(rol, permisos);
-  const alternar = (p: string) =>
-    onPermisos(
-      permisos.includes(p) ? permisos.filter(x => x !== p) : [...permisos, p],
-    );
   return (
-    <>
-      <div>
-        <label className="etiqueta" htmlFor="u-perfil">
-          Perfil
-        </label>
-        <select
-          id="u-perfil"
-          className="campo"
-          value={rol}
-          onChange={e => {
-            const r = e.target.value as Rol;
-            onRol(r);
-            onPermisos(permisosDePerfil(r));
-          }}
-        >
-          {ROLES.map(r => (
-            <option key={r} value={r}>
-              {ROL_ETIQUETA[r]}
-            </option>
+    <label
+      className={`flex min-h-[44px] items-start gap-3 px-3 py-2 ${bloqueada ? 'cursor-default' : 'cursor-pointer hover:bg-slate-50'}`}
+    >
+      <input
+        type="checkbox"
+        className="peer sr-only"
+        checked={marcada}
+        disabled={bloqueada}
+        onChange={onCambio}
+      />
+      <span
+        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 peer-focus-visible:ring-2 peer-focus-visible:ring-marca-500 ${
+          marcada
+            ? bloqueada
+              ? 'border-slate-400 bg-slate-400 text-white'
+              : 'border-marca-600 bg-marca-600 text-white'
+            : 'border-slate-300 bg-white'
+        }`}
+        aria-hidden
+      >
+        {marcada && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+      </span>
+      <span className="min-w-0 flex-1 text-sm text-slate-800">{children}</span>
+    </label>
+  );
+}
+
+/**
+ * Roles de una cuenta (lineamientos §22.4): casillas con nombre y para qué sirve; debajo, en palabras,
+ * lo que podrá hacer (la suma de los permisos de sus roles). Al menos uno.
+ */
+export function CamposRoles({
+  roles,
+  onRoles,
+}: {
+  roles: string[];
+  onRoles: (r: string[]) => void;
+}) {
+  const consulta = useRoles();
+  const lista = consulta.data ?? [];
+  const alternar = (c: string) =>
+    onRoles(roles.includes(c) ? roles.filter(x => x !== c) : [...roles, c]);
+  const podra = [
+    ...new Set(
+      lista.filter(r => roles.includes(r.codigo)).flatMap(r => r.permisos),
+    ),
+  ]
+    .map(p => NOMBRE_PERMISO.get(p) ?? p)
+    .sort((a, b) => a.localeCompare(b));
+  return (
+    <fieldset>
+      <legend className="etiqueta">Roles</legend>
+      {consulta.isPending ? (
+        <div className="h-32 animate-pulse rounded-xl bg-slate-100" />
+      ) : (
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+          {lista.map(r => (
+            <li key={r.codigo}>
+              <Casilla
+                marcada={roles.includes(r.codigo)}
+                onCambio={() => alternar(r.codigo)}
+              >
+                <span className="block font-semibold text-slate-900">
+                  {r.nombre}
+                </span>
+                {r.descripcion && (
+                  <span className="block text-xs text-slate-500">
+                    {r.descripcion}
+                  </span>
+                )}
+              </Casilla>
+            </li>
           ))}
-        </select>
-        <p className="mt-1 text-xs text-slate-500">
-          El perfil marca sus permisos; después puede ajustar cada uno.
+        </ul>
+      )}
+      {roles.length ? (
+        <p className="mt-2 text-xs text-slate-600">
+          <span className="font-semibold">Podrá:</span>{' '}
+          {podra.join(' · ').toLowerCase() || 'solo ver su cuenta'}.
         </p>
-      </div>
-      <fieldset>
-        <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
-          <legend className="etiqueta mb-0">Permisos</legend>
-          {aMedida && (
-            <span className="flex items-center gap-2 text-xs">
-              <span
-                className={`rounded-full px-2 py-0.5 font-semibold ring-1 ring-inset ${TONO_PERSONALIZADO}`}
-              >
-                Personalizado
-              </span>
-              <button
-                type="button"
-                className="font-semibold text-marca-600 hover:underline"
-                onClick={() => onPermisos(permisosDePerfil(rol))}
-              >
-                Volver a los del perfil
-              </button>
-            </span>
-          )}
-        </div>
-        <div className="space-y-2">
-          {MODULOS.map(m => (
-            <div key={m.codigo} className="rounded-xl border border-slate-200">
-              <p className="border-b border-slate-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                {m.nombre}
-              </p>
-              <ul>
-                {m.permisos.map(p => {
-                  const marcado = permisos.includes(p.codigo);
-                  return (
-                    <li key={p.codigo}>
-                      <label className="flex min-h-[44px] cursor-pointer items-center gap-3 px-3 py-1.5 hover:bg-slate-50">
-                        <input
-                          type="checkbox"
-                          className="peer sr-only"
-                          checked={marcado}
-                          onChange={() => alternar(p.codigo)}
-                        />
-                        <span
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 peer-focus-visible:ring-2 peer-focus-visible:ring-marca-500 ${
-                            marcado
-                              ? 'border-marca-600 bg-marca-600 text-white'
-                              : 'border-slate-300 bg-white'
-                          }`}
-                          aria-hidden
-                        >
-                          {marcado && (
-                            <Check className="h-3.5 w-3.5" strokeWidth={3} />
-                          )}
-                        </span>
-                        <span className="text-sm text-slate-800">
-                          {p.nombre}
-                        </span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
-        {!permisos.length && (
-          <p className="mt-1 text-xs font-semibold text-amber-700">
-            Sin permisos: solo podrá ver su cuenta.
-          </p>
-        )}
-      </fieldset>
-    </>
+      ) : (
+        <p className="mt-2 text-xs font-semibold text-amber-700">
+          Elija al menos un rol.
+        </p>
+      )}
+    </fieldset>
   );
 }
 
@@ -254,9 +236,7 @@ export function FormCuenta({
     correo: u?.correo ?? '',
     nombre: u?.nombre ?? '',
     telefono: u?.telefono ?? '',
-    rol: u?.rol ?? 'tecnico',
-    permisos: (u?.permisos ??
-      permisosDePerfil(u?.rol ?? 'tecnico')) as Permiso[],
+    roles: u ? u.roles.map(r => r.codigo) : [ROL_INICIAL],
     cargo_id: u?.cargo_id ?? null,
   });
   const cargos = useCargos().data ?? [];
@@ -279,8 +259,7 @@ export function FormCuenta({
   const usuario = correo.endsWith(`@${DOMINIO_CORREO}`)
     ? usuarioDeCorreo(correo)
     : '';
-  const rol = form.watch('rol') as Rol;
-  const permisos = form.watch('permisos') as string[];
+  const roles = (form.watch('roles') ?? []) as string[];
 
   const guardar = form.handleSubmit(async d => {
     setError(null);
@@ -321,7 +300,7 @@ export function FormCuenta({
           <button
             className="btn-primario w-full"
             onClick={guardar}
-            disabled={form.formState.isSubmitting}
+            disabled={form.formState.isSubmitting || !roles.length}
           >
             {form.formState.isSubmitting && (
               <Loader2 className="h-5 w-5 animate-spin" />
@@ -390,11 +369,9 @@ export function FormCuenta({
             Aparece en el personal de las inspecciones.
           </p>
         </div>
-        <CamposAcceso
-          rol={rol}
-          permisos={permisos}
-          onRol={r => form.setValue('rol', r)}
-          onPermisos={p => form.setValue('permisos', p as Permiso[])}
+        <CamposRoles
+          roles={roles}
+          onRoles={r => form.setValue('roles', r, { shouldValidate: true })}
         />
         {!u && (
           <p className="text-xs text-slate-500">
@@ -406,7 +383,7 @@ export function FormCuenta({
   );
 }
 
-/** Aprobar una solicitud de cuenta: el administrador elige el perfil y, si hace falta, ajusta los permisos. */
+/** Aprobar una solicitud de cuenta: el administrador elige sus roles. */
 export function DialogoAprobar({
   u,
   onCerrar,
@@ -414,10 +391,7 @@ export function DialogoAprobar({
   u: Usuario;
   onCerrar: () => void;
 }) {
-  const [rol, setRol] = useState<Rol>('tecnico');
-  const [permisos, setPermisos] = useState<string[]>(() =>
-    permisosDePerfil('tecnico'),
-  );
+  const [roles, setRoles] = useState<string[]>([ROL_INICIAL]);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const recargar = useRecargarUsuarios();
@@ -426,7 +400,7 @@ export function DialogoAprobar({
     setEnviando(true);
     setError(null);
     try {
-      await aprobarCuenta(u.id, { rol, permisos });
+      await aprobarCuenta(u.id, { roles });
       void recargar(u.id);
       avisar('Cuenta aprobada');
       onCerrar();
@@ -454,7 +428,7 @@ export function DialogoAprobar({
           <button
             className="btn-exito w-full"
             onClick={aprobar}
-            disabled={enviando}
+            disabled={enviando || !roles.length}
           >
             {enviando ? (
               <Loader2 className="h-5 w-5 animate-spin" />
@@ -473,12 +447,7 @@ export function DialogoAprobar({
           </span>{' '}
           · {u.correo}
         </p>
-        <CamposAcceso
-          rol={rol}
-          permisos={permisos}
-          onRol={setRol}
-          onPermisos={setPermisos}
-        />
+        <CamposRoles roles={roles} onRoles={setRoles} />
       </div>
     </Hoja>
   );

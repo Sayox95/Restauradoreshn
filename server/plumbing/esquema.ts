@@ -145,6 +145,22 @@ export const MARCA_EDICION = [
   `ALTER TABLE visitas_registro ADD COLUMN edicion_marca TEXT`,
 ];
 
+export const ROLES_PROPIOS = [
+  `ALTER TABLE roles ADD COLUMN descripcion TEXT`,
+  `ALTER TABLE roles ADD COLUMN sistema INTEGER NOT NULL DEFAULT 0 CHECK (sistema IN (0, 1))`,
+  `ALTER TABLE roles ADD COLUMN nivel INTEGER NOT NULL DEFAULT 1 CHECK (nivel IN (1, 2, 3))`,
+  `ALTER TABLE roles ADD COLUMN eliminado_en TEXT`,
+  `ALTER TABLE roles ADD COLUMN eliminado_por INTEGER REFERENCES usuarios(id)`,
+  `ALTER TABLE roles ADD COLUMN motivo_eliminado TEXT`,
+  `UPDATE roles SET sistema = 1, nivel = CASE codigo WHEN 'utcd_restauradores_administrador' THEN 3 WHEN 'utcd_restauradores_supervisor' THEN 2 ELSE 1 END WHERE codigo IN ('utcd_restauradores_tecnico', 'utcd_restauradores_supervisor', 'utcd_restauradores_administrador')`,
+  `CREATE TABLE IF NOT EXISTS respaldo_usuario_permisos AS SELECT * FROM usuario_permisos`,
+  `INSERT INTO roles (codigo, nombre, descripcion, sistema, nivel) SELECT 'utcd_restauradores_personalizado_' || id, 'Personalizado ' || usuario, 'Permisos que tenía a la medida al pasar a roles.', 0, CASE rol WHEN 'admin' THEN 3 WHEN 'supervisor' THEN 2 ELSE 1 END FROM usuarios WHERE permisos_personalizados = 1`,
+  `INSERT INTO rol_permisos (rol_codigo, permiso_codigo) SELECT 'utcd_restauradores_personalizado_' || up.usuario_id, up.permiso_codigo FROM usuario_permisos up JOIN usuarios u ON u.id = up.usuario_id WHERE u.permisos_personalizados = 1`,
+  `DELETE FROM usuario_roles WHERE usuario_id IN (SELECT id FROM usuarios WHERE permisos_personalizados = 1)`,
+  `INSERT INTO usuario_roles (usuario_id, rol_codigo) SELECT id, 'utcd_restauradores_personalizado_' || id FROM usuarios WHERE permisos_personalizados = 1`,
+  `UPDATE usuarios SET permisos_personalizados = 0 WHERE permisos_personalizados = 1`,
+];
+
 const existeTabla = (tabla: string) => async (env: Env) =>
   !!(await env.DB.prepare(
     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -253,6 +269,11 @@ export const CAMBIOS: Cambio[] = [
     sentencias: MARCA_EDICION,
     yaAplicado: existeColumna('visitas_registro', 'edicion_marca'),
   },
+  {
+    migracion: '0016_roles_propios.sql',
+    sentencias: ROLES_PROPIOS,
+    yaAplicado: existeColumna('roles', 'nivel'),
+  },
 ];
 
 export let listo = false;
@@ -357,9 +378,10 @@ export async function sembrarPermisos(env: Env) {
     ...ROLES_SISTEMA.map(r =>
       db
         .prepare(
-          'INSERT INTO roles (codigo, nombre) VALUES (?,?) ON CONFLICT(codigo) DO UPDATE SET nombre = excluded.nombre',
+          `INSERT INTO roles (codigo, nombre, descripcion, sistema, nivel) VALUES (?,?,?,1,?)
+           ON CONFLICT(codigo) DO UPDATE SET nombre = excluded.nombre, descripcion = excluded.descripcion, sistema = 1, nivel = excluded.nivel`,
         )
-        .bind(r.codigo, r.nombre),
+        .bind(r.codigo, r.nombre, r.descripcion, r.nivel),
     ),
     db
       .prepare(

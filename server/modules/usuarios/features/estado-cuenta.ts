@@ -4,11 +4,12 @@ import type { aprobarCuentaEsquema } from '../../../../shared/esquemas';
 import { type Ctx, sentenciaAuditoria } from '../../../plumbing/contexto';
 import { ApiError } from '../../../plumbing/http';
 import {
-  accesoInicial,
   cargarUsuario,
+  permisosDeRoles,
   protegerAcceso,
   sentenciaEstado,
-  sentenciasAcceso,
+  sentenciasRoles,
+  validarRoles,
 } from '../comun';
 
 const NO_APLICA = {
@@ -47,23 +48,23 @@ async function cambiarEstado(
   return { id, estado: hacia };
 }
 
-/** Aprueba una solicitud de cuenta con el perfil y los permisos que elige el administrador. */
+/** Aprueba una solicitud de cuenta con los roles que elige el administrador. */
 export async function aprobarCuenta(
   ctx: Ctx,
   id: number,
   d: z.output<typeof aprobarCuentaEsquema>,
 ) {
-  const acceso = accesoInicial(d.rol, d.permisos);
+  await validarRoles(ctx, d.roles);
   return cambiarEstado(
     ctx,
     id,
     'aprobar',
     ['pendiente', 'rechazada'],
     'activa',
-    sentenciasAcceso(ctx, id, acceso),
+    sentenciasRoles(ctx, id, d.roles),
     {
-      rol: acceso.rol,
-      permisos: [...acceso.permisos].sort(),
+      roles: [...d.roles].sort(),
+      permisos: await permisosDeRoles(ctx, d.roles),
     },
   );
 }

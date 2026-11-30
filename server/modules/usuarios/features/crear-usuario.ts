@@ -5,7 +5,7 @@ import { type Ctx, sentenciaAuditoria } from '../../../plumbing/contexto';
 import { ApiError, esErrorUnico } from '../../../plumbing/http';
 import { hashPassword, passwordTemporal } from '../../../plumbing/sesion';
 import { usuarioEnUso } from '../../sesion/features/solicitar-cuenta';
-import { accesoInicial, sentenciasAcceso, validarCargo } from '../comun';
+import { sentenciasRoles, validarCargo, validarRoles } from '../comun';
 
 /** ¿El correo, o el usuario que sale de él, ya los tiene otra cuenta? */
 export async function verificarDisponible(
@@ -35,11 +35,12 @@ export async function crearUsuario(
   const usuario = usuarioDeCorreo(d.correo);
   await verificarDisponible(ctx, d.correo, usuario);
   await validarCargo(ctx, d.cargo_id);
+  await validarRoles(ctx, d.roles);
   const password = passwordTemporal();
   try {
     const r = await ctx.env.DB.prepare(
       `INSERT INTO usuarios (usuario, correo, nombre, telefono, hash_password, rol, cargo_id, estado, activo, solicitud_pendiente, debe_cambiar_password, creado_en, actualizado_en)
-       VALUES (?,?,?,?,?,?,?,'activa',1,0,1,?,?) RETURNING id`,
+       VALUES (?,?,?,?,?,'tecnico',?,'activa',1,0,1,?,?) RETURNING id`,
     )
       .bind(
         usuario,
@@ -47,7 +48,6 @@ export async function crearUsuario(
         d.nombre,
         d.telefono,
         await hashPassword(password),
-        d.rol,
         d.cargo_id,
         ctx.ahora,
         ctx.ahora,
@@ -55,7 +55,7 @@ export async function crearUsuario(
       .first<{ id: number }>();
     const id = r!.id;
     await ctx.env.DB.batch([
-      ...sentenciasAcceso(ctx, id, accesoInicial(d.rol, d.permisos)),
+      ...sentenciasRoles(ctx, id, d.roles),
       sentenciaAuditoria(
         ctx.env,
         ctx.usuario.id,

@@ -6,7 +6,7 @@
  *
  * Los roles solo agrupan permisos: el código nunca pregunta por un rol.
  */
-import { ROL_ETIQUETA, type Rol } from './constantes';
+import type { Rol } from './constantes';
 
 export const SISTEMA = 'utcd_restauradores';
 
@@ -92,14 +92,17 @@ export const TODOS_LOS_PERMISOS: Permiso[] = MODULOS.flatMap(m =>
 );
 
 /**
- * Roles del sistema: uno por perfil. El rol es la plantilla de permisos de la cuenta; al asignar el
- * acceso se pueden marcar o desmarcar permisos uno por uno (la cuenta queda «personalizada»). `nivel`
- * ordena los perfiles: al armar el personal de una inspección se ofrecen las cuentas del mismo nivel o
- * menor (un dato del perfil, no una pregunta por el rol en el código).
+ * Roles del sistema (equivalen a los roles del SSO de TI). Una cuenta recibe uno o más roles y puede hacer
+ * la suma de sus permisos; nunca permisos sueltos. Además de estos, el administrador puede crear roles
+ * propios en Administración → Roles (se guardan en la base). `nivel` ordena las cuentas para armar el
+ * personal de una inspección (se ofrecen las del mismo nivel o menor): la cuenta toma el mayor de sus
+ * roles. Es un dato del rol, no una pregunta por el rol en el código.
  */
 export interface RolSistema {
   codigo: string;
   nombre: string;
+  /** Para qué sirve (se muestra al elegir roles). */
+  descripcion: string;
   perfil: Rol;
   nivel: number;
   permisos: Permiso[];
@@ -108,6 +111,7 @@ export const ROLES_SISTEMA: RolSistema[] = [
   {
     codigo: 'utcd_restauradores_tecnico',
     nombre: 'Técnico',
+    descripcion: 'Registra inspecciones y ve las suyas.',
     perfil: 'tecnico',
     nivel: 1,
     permisos: [PermisosVisitas.Registrar],
@@ -115,6 +119,7 @@ export const ROLES_SISTEMA: RolSistema[] = [
   {
     codigo: 'utcd_restauradores_supervisor',
     nombre: 'Supervisor',
+    descripcion: 'Registra inspecciones, consulta y exporta las de todos.',
     perfil: 'supervisor',
     nivel: 2,
     permisos: [
@@ -126,6 +131,7 @@ export const ROLES_SISTEMA: RolSistema[] = [
   {
     codigo: 'utcd_restauradores_administrador',
     nombre: 'Administrador',
+    descripcion: 'Todo el sistema: inspecciones, usuarios, roles y catálogos.',
     perfil: 'admin',
     nivel: 3,
     permisos: TODOS_LOS_PERMISOS,
@@ -141,21 +147,38 @@ export const rolDePerfil = (perfil: Rol) => rolSistema(perfil).codigo;
 /** Nivel del perfil (técnico 1, supervisor 2, administrador 3). */
 export const nivelDePerfil = (perfil: Rol) => rolSistema(perfil).nivel;
 
-/** Permisos que trae un perfil (la plantilla al asignar acceso a una cuenta). */
+/** Permisos que trae un perfil del sistema. */
 export const permisosDePerfil = (perfil: Rol): Permiso[] => [
   ...rolSistema(perfil).permisos,
 ];
 
-/** ¿Los permisos elegidos son exactamente los del perfil? (si no, la cuenta tiene permisos a la medida). */
-export const igualAlPerfil = (perfil: Rol, permisos: readonly string[]) => {
-  const p = new Set<string>(permisosDePerfil(perfil));
-  const elegidos = new Set(permisos);
-  return p.size === elegidos.size && [...p].every(x => elegidos.has(x));
-};
+/** Rol con el que se proponen las cuentas nuevas y las solicitudes. */
+export const ROL_INICIAL = rolDePerfil('tecnico');
 
-/** Perfil en palabras para listas: «Supervisor» o «Supervisor (personalizado)». */
-export const resumenAcceso = (rol: Rol, personalizado: boolean) =>
-  `${ROL_ETIQUETA[rol] ?? rol}${personalizado ? ' (personalizado)' : ''}`;
+/** Prefijo de los códigos de rol (igual que en el SSO: `<sistema>_<nombre>`). */
+export const PREFIJO_ROL = `${SISTEMA}_`;
+export const PATRON_ROL = /^utcd_restauradores_[a-z0-9_]{1,60}$/;
+
+/** Niveles para el personal de la inspección (la cuenta toma el mayor de sus roles). */
+export const NIVELES = [
+  { nivel: 1, nombre: 'Técnico', perfil: 'tecnico' },
+  { nivel: 2, nombre: 'Supervisor', perfil: 'supervisor' },
+  { nivel: 3, nombre: 'Administrador', perfil: 'admin' },
+] as const satisfies readonly { nivel: number; nombre: string; perfil: Rol }[];
+
+/**
+ * Código de un rol propio a partir de su nombre: sin tildes, en minúscula y con guion bajo
+ * («Jefe de zona» → `utcd_restauradores_jefe_de_zona`). No cambia al renombrar el rol.
+ */
+export const codigoRolDeNombre = (nombre: string) =>
+  PREFIJO_ROL +
+  (nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 50) || 'rol');
 
 /** ¿Tiene al menos uno de los permisos? (lista vacía = basta con iniciar sesión). */
 export const tieneAcceso = (

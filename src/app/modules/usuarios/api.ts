@@ -1,6 +1,6 @@
 /** Llamadas HTTP del módulo Usuarios (ruta base /api/v1/usuarios). */
 import type { EstadoCuenta, Rol } from '@shared/constantes';
-import type { Pagina } from '@shared/tipos';
+import type { Pagina, RolDetalle } from '@shared/tipos';
 import { get, patch, post } from '@common/http/api';
 import { cabeceraIntento } from '@common/http/clave-intento';
 
@@ -12,10 +12,12 @@ export interface Usuario {
   correo: string | null;
   nombre: string;
   telefono: string | null;
+  /** Nivel de la cuenta (el mayor de sus roles). */
   rol: Rol;
-  /** Permisos efectivos (los del perfil o, si es personalizado, los suyos). */
+  /** Sus roles, del mayor nivel al menor. */
+  roles: { codigo: string; nombre: string }[];
+  /** La suma de los permisos de sus roles. */
   permisos: string[];
-  permisos_personalizados: boolean;
   cargo_id: number | null;
   /** Nombre del cargo (catálogo). */
   cargo: string | null;
@@ -44,9 +46,17 @@ export interface DatosUsuario {
   correo: string;
   nombre: string;
   telefono: string | null;
-  rol: Rol;
-  permisos: string[];
+  /** Códigos de sus roles (al menos uno). */
+  roles: string[];
   cargo_id: number | null;
+}
+
+/** Lo que se guarda de un rol propio. */
+export interface DatosRol {
+  nombre: string;
+  descripcion: string | null;
+  nivel: number;
+  permisos: string[];
 }
 
 export const listarUsuarios = () =>
@@ -69,10 +79,19 @@ export const editarUsuario = (
   id: number,
   datos: Omit<DatosUsuario, 'correo'> & { correo?: string },
 ) => patch(`${BASE}/${id}`, datos);
-export const aprobarCuenta = (
-  id: number,
-  datos: { rol: Rol; permisos: string[] },
-) => post(`${BASE}/${id}/aprobar`, datos);
+export const aprobarCuenta = (id: number, datos: { roles: string[] }) =>
+  post(`${BASE}/${id}/aprobar`, datos);
+
+// --- Roles (Administración → Roles) ---
+export const listarRoles = () =>
+  get<Pagina<RolDetalle>>(`${BASE}/roles`).then(p => p.data);
+/** Crea un rol propio; `clave` evita crearlo dos veces (Idempotency-Key). */
+export const crearRol = (datos: DatosRol, clave: string) =>
+  post<RolDetalle>(`${BASE}/roles`, datos, cabeceraIntento(clave));
+export const editarRol = (codigo: string, datos: DatosRol) =>
+  patch<RolDetalle>(`${BASE}/roles/${encodeURIComponent(codigo)}`, datos);
+export const eliminarRol = (codigo: string, motivo: string) =>
+  post(`${BASE}/roles/${encodeURIComponent(codigo)}/eliminar`, { motivo });
 export const rechazarCuenta = (id: number, motivo?: string) =>
   post(`${BASE}/${id}/rechazar`, { motivo });
 export const desactivarCuenta = (id: number, motivo?: string) =>

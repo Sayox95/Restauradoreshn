@@ -28,6 +28,9 @@ export const EVENTOS: Record<string, string> = {
   'usuario.restablecer_password': 'ContrasenaRestablecida',
   'usuario.cerrar_sesiones': 'SesionesCerradas',
   'usuario.cambiar_password': 'ContrasenaCambiada',
+  'rol.crear': 'RolCreado',
+  'rol.editar': 'RolEditado',
+  'rol.eliminar': 'RolEliminado',
   'tableros.editar': 'TableroControlActualizado',
   'configuracion.editar': 'ConfiguracionActualizada',
   ...Object.fromEntries(

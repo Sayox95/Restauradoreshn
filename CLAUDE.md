@@ -37,9 +37,11 @@ en la nube**; el stack se queda en Cloudflare (Pages + Functions + D1 + R2).
 - `shared/`: permisos (códigos `utcd_restauradores_<modulo>_<accion>`, solo en `shared/permisos.ts`),
   constantes, esquemas y las reglas de la hoja (`shared/visitas.ts`, las usan app y servidor).
 - El código **nunca pregunta por un rol**, solo por permisos. Tabla en `docs/permisos.md`.
-- Permisos a la medida por usuario (diferencia acordada, ver «Excepciones acordadas»): el perfil (un rol
-  por cuenta) es la plantilla; la pantalla de usuarios marca o desmarca cada permiso y, si difieren, la
-  cuenta es «personalizada» (`usuario_permisos`). En SQL, «tiene permiso» solo con `sqlTienePermiso`;
+- Roles (lineamientos §6 y §22): cada cuenta tiene **uno o más roles** y suma sus permisos; nunca
+  permisos sueltos. Roles del sistema (`ROLES_SISTEMA`, no se editan) y roles propios que el
+  administrador crea en Administración → Roles (código desde el nombre, estable; se eliminan sin
+  borrarse y solo si ninguna cuenta los tiene). Cada rol tiene `nivel` (personal de la inspección): la
+  cuenta toma el mayor, guardado en `usuarios.rol`. En SQL, «tiene permiso» solo con `sqlTienePermiso`;
   nunca leer `rol_permisos` directo.
 - Base: cambio de esquema = archivo en `migrations/` **y** su entrada en `server/plumbing/esquema.ts`
   (se aplican solos al arrancar). Nunca `SELECT r.*` sobre `registros` (100 columnas, límite de D1).
@@ -77,9 +79,6 @@ Aprobó: dueño del proyecto, 2026-11-17. Motivo común: la app ya estaba avanza
 versión 2 de los lineamientos; estos cambios moverían datos de producción o rehacer partes estables.
 Se revisan con TI al migrar al marco de TI.
 
-- **Permisos a la medida por usuario** (omite §6 «nunca permisos sueltos»): se conserva el perfil como
-  plantilla con casillas por permiso (`usuario_permisos`). Al migrar, cada combinación personalizada
-  necesita su rol en el SSO o que TI permita permisos por persona.
 - **Identificadores numéricos y folio del dispositivo** (omite §9 y E1 v2: UUID y `codigo` desde
   `contadores`): las tablas siguen con `id` entero y el folio `IR-…` lo genera el teléfono.
 - **Catálogos sin `codigo`** (omite §10): las inspecciones guardan el texto del ítem, no su código.

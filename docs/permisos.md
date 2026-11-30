@@ -23,34 +23,41 @@ El código **nunca pregunta por un rol**: solo por permisos.
   solo lo hace quien la registró.
 - **Mi cuenta** y **cambiar contraseña**: los datos del propio usuario.
 
-## Perfiles y permisos a la medida
+## Roles (lineamientos §6 y §22)
 
-Cada cuenta tiene **un perfil** (un rol): es la **plantilla** de sus permisos. En Administración →
-Usuarios, al elegir el perfil se marcan sus permisos y después se puede marcar o desmarcar cada uno
-(casillas agrupadas por módulo). Si los marcados no son exactamente los del perfil, la cuenta queda
-**personalizada**: sus permisos se guardan en `usuario_permisos` y `usuarios.permisos_personalizados = 1`.
+Cada cuenta tiene **uno o más roles** y puede hacer la **suma** de sus permisos; nunca se dan permisos
+sueltos (`usuario_roles` → `rol_permisos`). En pantalla se dice «rol», como en el SSO.
 
-| Perfil | Rol | Permisos |
-| --- | --- | --- |
-| Técnico | `utcd_restauradores_tecnico` | visitas: registrar |
-| Supervisor | `utcd_restauradores_supervisor` | visitas: registrar, consultar, exportar |
-| Administrador | `utcd_restauradores_administrador` | todos |
+**Roles del sistema** (`ROLES_SISTEMA` en `shared/permisos.ts`, se siembran al arrancar y no se editan ni
+se eliminan desde la app):
 
+| Rol | Código | Nivel | Permisos |
+| --- | --- | --- | --- |
+| Técnico | `utcd_restauradores_tecnico` | 1 | visitas: registrar |
+| Supervisor | `utcd_restauradores_supervisor` | 2 | visitas: registrar, consultar, exportar |
+| Administrador | `utcd_restauradores_administrador` | 3 | todos |
+
+**Roles propios:** si el área necesita otra combinación, el administrador la crea en **Administración →
+Roles** (nombre, para qué sirve, nivel y permisos por módulo). Su código sale del nombre
+(`utcd_restauradores_<nombre>`) y no cambia al renombrarlo; al migrar se crea en el SSO con el mismo
+código. Se eliminan **sin borrarse** (quién, cuándo y motivo) y solo si ninguna cuenta lo tiene.
+
+- Todo lo administra un solo permiso: `utcd_restauradores_usuarios_gestionar` (cuentas y roles).
 - En SQL, «tiene permiso» se pregunta **solo** con `sqlTienePermiso` (`server/plumbing/sesion.ts`);
-  nunca leyendo `rol_permisos` directo. La sesión toma los cambios al instante.
-- Nadie se quita a sí mismo la gestión de usuarios ni desactiva su propia cuenta, y siempre queda al
-  menos una cuenta activa que gestione usuarios.
-- El historial de la cuenta muestra qué permisos se agregaron (+) y cuáles se quitaron (−).
-- Las cuentas que tenían roles por módulo (0006) volvieron a un rol por perfil con exactamente los mismos
-  permisos; las combinaciones que no coinciden con su perfil quedaron personalizadas (migración 0007).
-- **Al migrar al SSO**: el SSO asigna permisos por rol; cada combinación personalizada necesitaría su rol
-  en el SSO, salvo que TI permita permisos por persona. Consultar con TI.
+  nunca leyendo `rol_permisos` directo. Un cambio de roles vale al instante para la sesión.
+- Toda cuenta activa tiene al menos un rol; los roles existen y no están eliminados.
+- Nadie se quita a sí mismo la gestión de usuarios (con sus roles ni editando un rol) ni desactiva su
+  propia cuenta, y siempre queda al menos una cuenta activa que gestione usuarios.
+- El historial de la cuenta muestra los roles dados (+) y quitados (−), con los permisos antes y después.
+- Migración 0016: la diferencia acordada «permisos a la medida» se retiró; cada cuenta personalizada pasó
+  a un rol propio con exactamente sus permisos (en producción no había ninguna). `usuario_permisos` quedó
+  copiada en `respaldo_usuario_permisos` y ya no se lee.
 
 ## Personal de la inspección
 
 El técnico #1 es quien inspecciona. Al agregar personal se ofrecen las cuentas activas del **mismo nivel
-o menor** que **registran inspecciones** (`nivel` del perfil en `shared/permisos.ts`: técnico 1,
-supervisor 2, administrador 3). El cargo de cada persona es el de su cuenta (Administración → Usuarios), elegido del catálogo de cargos (Administración → Catálogos → Cargos).
+o menor** que **registran inspecciones**. El nivel de cada cuenta es el **mayor de sus roles** (técnico 1,
+supervisor 2, administrador 3; los roles propios eligen el suyo) y se guarda en `usuarios.rol`. El cargo de cada persona es el de su cuenta (Administración → Usuarios), elegido del catálogo de cargos (Administración → Catálogos → Cargos).
 
 ## Estado de la inspección
 

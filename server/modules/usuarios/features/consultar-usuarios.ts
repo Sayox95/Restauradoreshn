@@ -1,17 +1,19 @@
 import type { Ctx } from '../../../plumbing/contexto';
 import { COLUMNAS, type FilaUsuario, cargarUsuario } from '../comun';
 
-/** Permisos efectivos: los suyos a la medida o, si no tiene, los de su rol. */
-const PERMISOS = `CASE WHEN usuarios.permisos_personalizados = 1
-     THEN COALESCE((SELECT json_group_array(up.permiso_codigo) FROM usuario_permisos up WHERE up.usuario_id = usuarios.id), '[]')
-     ELSE COALESCE((SELECT json_group_array(DISTINCT rp.permiso_codigo) FROM usuario_roles ur JOIN rol_permisos rp ON rp.rol_codigo = ur.rol_codigo
-                    WHERE ur.usuario_id = usuarios.id), '[]') END AS permisos`;
+/** Permisos (la suma de sus roles) y sus roles con nombre, del mayor nivel al menor. */
+const PERMISOS = `COALESCE((SELECT json_group_array(DISTINCT rp.permiso_codigo) FROM usuario_roles ur JOIN rol_permisos rp ON rp.rol_codigo = ur.rol_codigo
+                    WHERE ur.usuario_id = usuarios.id), '[]') AS permisos,
+  COALESCE((SELECT json_group_array(json_object('codigo', r.codigo, 'nombre', r.nombre)) FROM
+             (SELECT r.codigo, r.nombre FROM usuario_roles ur JOIN roles r ON r.codigo = ur.rol_codigo
+              WHERE ur.usuario_id = usuarios.id ORDER BY r.nivel DESC, r.nombre) r), '[]') AS roles`;
 
-const formato = (u: FilaUsuario & { permisos: string }) => ({
+type Fila = FilaUsuario & { permisos: string; roles: string };
+const formato = (u: Fila) => ({
   ...u,
   debe_cambiar_password: !!u.debe_cambiar_password,
-  permisos_personalizados: !!u.permisos_personalizados,
   permisos: (JSON.parse(u.permisos) as string[]).sort(),
+  roles: JSON.parse(u.roles) as { codigo: string; nombre: string }[],
 });
 
 /** Todas las cuentas: primero las solicitudes pendientes, luego las activas. */
@@ -20,7 +22,7 @@ export async function listarUsuarios(ctx: Ctx) {
     `SELECT ${COLUMNAS}, ${PERMISOS}
      FROM usuarios
      ORDER BY CASE estado WHEN 'pendiente' THEN 0 WHEN 'activa' THEN 1 WHEN 'inactiva' THEN 2 ELSE 3 END, nombre`,
-  ).all<FilaUsuario & { permisos: string }>();
+  ).all<Fila>();
   return results.map(formato);
 }
 
@@ -62,7 +64,7 @@ export async function verUsuario(ctx: Ctx, id: number) {
       .bind(id),
   ]);
   return {
-    ...formato(u!.results[0] as unknown as FilaUsuario & { permisos: string }),
+    ...formato(u!.results[0] as unknown as Fila),
     sesiones_activas: Number(sesiones!.results[0]!.n),
     visitas_registradas: Number(reportes!.results[0]!.n),
     historial: (historial!.results as unknown as Evento[]).map(h => ({

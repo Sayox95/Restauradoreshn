@@ -10,12 +10,31 @@ export interface UsuarioSesion {
   telefono: string | null;
   /** Ingresó con una contraseña temporal: debe cambiarla antes de usar la app. */
   debe_cambiar_password: boolean;
-  /** Perfil: la plantilla de sus permisos; el acceso se decide solo por `permisos`. */
+  /**
+   * Nivel de la cuenta como perfil (el mayor de sus roles): ordena el personal de la inspección. El
+   * acceso se decide solo por `permisos`.
+   */
   rol: Rol;
+  /** Nombres de sus roles (para mostrarlos en Mi cuenta). */
+  roles: string[];
   /** Nombre del cargo (catálogo de cargos): pasa al personal de la inspección. */
   cargo: string | null;
-  /** Códigos utcd_restauradores_<modulo>_<accion> (los de su rol o los suyos a la medida; como los claims del SSO). */
+  /** Códigos utcd_restauradores_<modulo>_<accion>: la suma de sus roles (como los claims del SSO). */
   permisos: string[];
+}
+
+/** Rol vigente (Administración → Roles): del sistema o propio, con sus permisos y en cuántas cuentas está. */
+export interface RolDetalle {
+  codigo: string;
+  nombre: string;
+  descripcion: string | null;
+  /** Del sistema: viene del código y no se edita ni se elimina. */
+  sistema: boolean;
+  /** Nivel para el personal de la inspección (1 técnico, 2 supervisor, 3 administrador). */
+  nivel: number;
+  permisos: string[];
+  cuentas_activas: number;
+  cuentas: number;
 }
 
 /** Lista con la forma paginada de TI (lineamientos §8). */

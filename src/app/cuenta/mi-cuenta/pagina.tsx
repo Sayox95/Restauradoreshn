@@ -1,9 +1,4 @@
-import {
-  igualAlPerfil,
-  MODULOS,
-  PermisosVisitas,
-  resumenAcceso,
-} from '@shared/permisos';
+import { MODULOS, PermisosVisitas } from '@shared/permisos';
 import { Check, KeyRound, LogOut, MonitorSmartphone } from 'lucide-react';
 import { useState } from 'react';
 import { Avatar } from '@components/avatar';
@@ -31,10 +26,7 @@ export function MiCuenta() {
   const [cambiandoClave, setCambiandoClave] = useState(false);
   const { pendientes } = useCola();
   if (!usuario) return null;
-  const perfil = resumenAcceso(
-    usuario.rol,
-    !igualAlPerfil(usuario.rol, usuario.permisos),
-  );
+  const perfil = usuario.roles?.join(', ') || '—';
   const permisos = MODULOS.flatMap(m => m.permisos).filter(p =>
     usuario.permisos.includes(p.codigo),
   );
@@ -63,7 +55,7 @@ export function MiCuenta() {
               ['Usuario', usuario.usuario],
               ['Correo', usuario.correo ?? '—'],
               ['Celular', usuario.telefono ?? '—'],
-              ['Perfil', perfil],
+              [usuario.roles?.length === 1 ? 'Rol' : 'Roles', perfil],
               ['Cargo', usuario.cargo ?? '—'],
             ] as const
           ).map(([titulo, valor]) => (

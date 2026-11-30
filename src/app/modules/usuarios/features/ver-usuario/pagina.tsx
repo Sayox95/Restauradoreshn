@@ -24,7 +24,11 @@ import {
   FormCuenta,
 } from '@modules/usuarios/components/cuenta';
 import { useTiempoReal } from '@common/tiempo-real/useTiempoReal';
-import { useRecargarUsuarios, useUsuario } from '../../hooks/useUsuarios';
+import {
+  useRecargarUsuarios,
+  useRoles,
+  useUsuario,
+} from '../../hooks/useUsuarios';
 
 const ACCION: Record<string, string> = {
   solicitar_cuenta: 'Solicitó la cuenta',
@@ -64,9 +68,31 @@ function cambioPermisos(antes: unknown, despues: unknown): string | null {
   return [...mas, ...menos].join(' · ') || null;
 }
 
-/** Qué cambió, en una línea (perfil, motivo, campos editados o permisos). */
-function detalle(h: EventoCuenta): string | null {
+/** «+ Jefe de zona · − Técnico»: qué roles se dieron y cuáles se quitaron. */
+function cambioRoles(
+  antes: unknown,
+  despues: unknown,
+  nombre: (c: string) => string,
+): string | null {
+  if (!Array.isArray(antes) || !Array.isArray(despues)) return null;
+  const mas = despues
+    .filter(r => !antes.includes(r))
+    .map(r => `+ ${nombre(r)}`);
+  const menos = antes
+    .filter(r => !despues.includes(r))
+    .map(r => `− ${nombre(r)}`);
+  return [...mas, ...menos].join(' · ') || null;
+}
+
+/** Qué cambió, en una línea (roles, motivo, campos editados o permisos). */
+function detalle(
+  h: EventoCuenta,
+  nombre: (c: string) => string,
+): string | null {
   const d = h.despues ?? {};
+  if (h.accion === 'aprobar' && Array.isArray(d.roles))
+    return `Roles: ${(d.roles as string[]).map(nombre).join(', ')}`;
+  // Antes de los roles propios se aprobaba con un perfil.
   if (h.accion === 'aprobar' && d.rol)
     return `Perfil: ${ROL_ETIQUETA[d.rol as Rol]}`;
   if (d.motivo) return `Motivo: ${String(d.motivo)}`;
@@ -76,11 +102,13 @@ function detalle(h: EventoCuenta): string | null {
     const cambios = Object.keys(CAMPOS).filter(
       k => k in d && !igual(d[k], h.antes![k]),
     );
+    const roles = cambioRoles(h.antes.roles, d.roles, nombre);
     const permisos = cambioPermisos(h.antes.permisos, d.permisos);
     const texto = [
       cambios.length
         ? `Cambió ${cambios.map(k => CAMPOS[k]).join(', ')}`
         : null,
+      roles && `Roles: ${roles}`,
       permisos && `Permisos: ${permisos}`,
     ].filter(Boolean);
     return texto.length ? texto.join('. ') : null;
@@ -137,6 +165,11 @@ export function VerUsuario() {
   const id = Number(useParams().id);
   const yo = useSesion().usuario;
   const q = useUsuario(id);
+  // Nombres de los roles para el historial (los eliminados se muestran con su código).
+  const rolesVigentes = useRoles().data;
+  const nombreRol = (c: string) =>
+    rolesVigentes?.find(r => r.codigo === c)?.nombre ??
+    c.replace(/^utcd_restauradores_/, '');
   useTiempoReal(
     ['usuarios'],
     e =>
@@ -236,13 +269,8 @@ export function VerUsuario() {
         <dl className="tarjeta divide-y divide-slate-100">
           <Dato titulo="Correo">{u.correo ?? '—'}</Dato>
           <Dato titulo="Celular">{u.telefono ?? '—'}</Dato>
-          <Dato titulo="Perfil">
-            {ROL_ETIQUETA[u.rol]}
-            {u.permisos_personalizados && (
-              <span className="ml-1.5 text-xs font-semibold text-violet-700">
-                (personalizado)
-              </span>
-            )}
+          <Dato titulo={u.roles.length === 1 ? 'Rol' : 'Roles'}>
+            {u.roles.map(r => r.nombre).join(', ') || '—'}
           </Dato>
           <Dato titulo="Permisos">
             {u.permisos.length} de {TODOS_LOS_PERMISOS.length}
@@ -341,8 +369,10 @@ export function VerUsuario() {
               <p className="text-sm font-medium text-slate-900">
                 {ACCION[h.accion] ?? h.accion}
               </p>
-              {detalle(h) && (
-                <p className="text-sm text-slate-600">{detalle(h)}</p>
+              {detalle(h, nombreRol) && (
+                <p className="text-sm text-slate-600">
+                  {detalle(h, nombreRol)}
+                </p>
               )}
               <p className="text-xs text-slate-500">
                 {fechaHora(h.creado_en)}

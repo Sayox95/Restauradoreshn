@@ -154,31 +154,22 @@ export function passwordTemporal(): string {
 export function sqlTienePermiso(permiso: Permiso, alias = 'u') {
   if (!/^[a-z_]+$/.test(permiso))
     throw new Error('Código de permiso no válido');
-  return `((${alias}.permisos_personalizados = 1 AND EXISTS (SELECT 1 FROM usuario_permisos up WHERE up.usuario_id = ${alias}.id AND up.permiso_codigo = '${permiso}'))
-    OR (${alias}.permisos_personalizados = 0 AND EXISTS (SELECT 1 FROM usuario_roles ur JOIN rol_permisos rp ON rp.rol_codigo = ur.rol_codigo
-                                                       WHERE ur.usuario_id = ${alias}.id AND rp.permiso_codigo = '${permiso}')))`;
+  return `EXISTS (SELECT 1 FROM usuario_roles ur JOIN rol_permisos rp ON rp.rol_codigo = ur.rol_codigo
+                 WHERE ur.usuario_id = ${alias}.id AND rp.permiso_codigo = '${permiso}')`;
 }
 
-/** Permisos efectivos de una cuenta: los suyos a la medida o, si no tiene, los de su rol. */
-export const sentenciaPermisosDe = (
-  env: Env,
-  id: number,
-  personalizados: boolean,
-) =>
-  personalizados
-    ? env.DB.prepare(
-        'SELECT permiso_codigo FROM usuario_permisos WHERE usuario_id = ?',
-      ).bind(id)
-    : env.DB.prepare(
-        'SELECT DISTINCT rp.permiso_codigo FROM usuario_roles ur JOIN rol_permisos rp ON rp.rol_codigo = ur.rol_codigo WHERE ur.usuario_id = ?',
-      ).bind(id);
+/** Permisos de una cuenta: la suma de los de sus roles (como los claims del token del SSO). */
+export const sentenciaPermisosDe = (env: Env, id: number) =>
+  env.DB.prepare(
+    'SELECT DISTINCT rp.permiso_codigo FROM usuario_roles ur JOIN rol_permisos rp ON rp.rol_codigo = ur.rol_codigo WHERE ur.usuario_id = ? ORDER BY 1',
+  ).bind(id);
 
 export async function cargarUsuarioPorId(
   env: Env,
   id: number,
 ): Promise<UsuarioSesion | null> {
   const u = await env.DB.prepare(
-    "SELECT id, usuario, nombre, correo, telefono, debe_cambiar_password, rol, (SELECT c.nombre FROM cargos c WHERE c.id = usuarios.cargo_id) AS cargo, permisos_personalizados FROM usuarios WHERE id = ? AND estado = 'activa'",
+    "SELECT id, usuario, nombre, correo, telefono, debe_cambiar_password, rol, (SELECT c.nombre FROM cargos c WHERE c.id = usuarios.cargo_id) AS cargo FROM usuarios WHERE id = ? AND estado = 'activa'",
   )
     .bind(id)
     .first<{
@@ -190,19 +181,22 @@ export async function cargarUsuarioPorId(
       debe_cambiar_password: number;
       rol: Rol;
       cargo: string | null;
-      permisos_personalizados: number;
     }>();
   if (!u) return null;
-  const { permisos_personalizados, ...datos } = u;
-  const { results } = await sentenciaPermisosDe(
-    env,
-    id,
-    !!permisos_personalizados,
-  ).all<{ permiso_codigo: string }>();
+  const [permisos, roles] = await env.DB.batch<{
+    permiso_codigo?: string;
+    nombre?: string;
+  }>([
+    sentenciaPermisosDe(env, id),
+    env.DB.prepare(
+      'SELECT r.nombre FROM usuario_roles ur JOIN roles r ON r.codigo = ur.rol_codigo WHERE ur.usuario_id = ? ORDER BY r.nivel DESC, r.nombre',
+    ).bind(id),
+  ]);
   return {
-    ...datos,
+    ...u,
     debe_cambiar_password: !!u.debe_cambiar_password,
-    permisos: results.map(r => r.permiso_codigo),
+    permisos: permisos!.results.map(r => r.permiso_codigo!),
+    roles: roles!.results.map(r => r.nombre!),
   };
 }
 

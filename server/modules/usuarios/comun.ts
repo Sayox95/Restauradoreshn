@@ -1,14 +1,8 @@
 import type { EstadoCuenta, Rol } from '../../../shared/constantes';
-import {
-  igualAlPerfil,
-  type Permiso,
-  PermisosUsuarios,
-  permisosDePerfil,
-  rolDePerfil,
-} from '../../../shared/permisos';
+import { PermisosUsuarios } from '../../../shared/permisos';
 import type { Ctx } from '../../plumbing/contexto';
 import { ApiError, noEncontrado } from '../../plumbing/http';
-import { sentenciaPermisosDe, sqlTienePermiso } from '../../plumbing/sesion';
+import { sqlTienePermiso } from '../../plumbing/sesion';
 
 export interface FilaUsuario {
   id: number;
@@ -22,13 +16,12 @@ export interface FilaUsuario {
   cargo: string | null;
   estado: EstadoCuenta;
   debe_cambiar_password: number;
-  permisos_personalizados: number;
   creado_en: string;
   ultimo_ingreso_en: string | null;
 }
 
 export const COLUMNAS = `id, usuario, correo, nombre, telefono, rol, cargo_id, (SELECT c.nombre FROM cargos c WHERE c.id = usuarios.cargo_id) AS cargo, estado,
-  debe_cambiar_password, permisos_personalizados, creado_en, ultimo_ingreso_en`;
+  debe_cambiar_password, creado_en, ultimo_ingreso_en`;
 
 /** El cargo elegido debe estar activo en el catálogo (o ser el que la cuenta ya tiene). */
 export async function validarCargo(
@@ -78,78 +71,66 @@ export function sentenciaEstado(ctx: Ctx, id: number, estado: EstadoCuenta) {
 }
 
 /**
- * Guarda el acceso: el perfil define el rol (la plantilla de permisos). Si los permisos marcados son
- * los del perfil, la cuenta usa los de su rol; si no, quedan a la medida en usuario_permisos.
+ * Nivel de la cuenta como perfil (el mayor de sus roles), guardado en `usuarios.rol`: ordena el personal
+ * de la inspección. Se recalcula al cambiar sus roles o el nivel de uno de ellos.
  */
-export function sentenciasAcceso(
-  ctx: Ctx,
-  id: number,
-  acceso: { rol: Rol; permisos: string[] },
-) {
+export const SQL_NIVEL_CUENTA = `CASE (SELECT MAX(r.nivel) FROM usuario_roles ur JOIN roles r ON r.codigo = ur.rol_codigo WHERE ur.usuario_id = usuarios.id)
+  WHEN 3 THEN 'admin' WHEN 2 THEN 'supervisor' ELSE 'tecnico' END`;
+
+/** Los roles elegidos existen y no están eliminados. */
+export async function validarRoles(ctx: Ctx, roles: string[]) {
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT codigo FROM roles WHERE eliminado_en IS NULL AND codigo IN (${roles.map(() => '?').join(',')})`,
+  )
+    .bind(...roles)
+    .all<{ codigo: string }>();
+  if (results.length !== roles.length)
+    throw new ApiError(422, 'Uno de los roles elegidos no existe.');
+}
+
+/** Permisos que suman unos roles (ordenados, para el historial y las protecciones). */
+export async function permisosDeRoles(ctx: Ctx, roles: string[]) {
+  if (!roles.length) return [];
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT DISTINCT permiso_codigo FROM rol_permisos WHERE rol_codigo IN (${roles.map(() => '?').join(',')}) ORDER BY 1`,
+  )
+    .bind(...roles)
+    .all<{ permiso_codigo: string }>();
+  return results.map(r => r.permiso_codigo);
+}
+
+/** Roles actuales de una cuenta (ordenados). */
+export async function rolesActuales(ctx: Ctx, id: number) {
+  const { results } = await ctx.env.DB.prepare(
+    'SELECT rol_codigo FROM usuario_roles WHERE usuario_id = ? ORDER BY 1',
+  )
+    .bind(id)
+    .all<{ rol_codigo: string }>();
+  return results.map(r => r.rol_codigo);
+}
+
+/** Guarda los roles de la cuenta y su nivel (el mayor de sus roles). */
+export function sentenciasRoles(ctx: Ctx, id: number, roles: string[]) {
   const db = ctx.env.DB;
-  const aMedida = !igualAlPerfil(acceso.rol, acceso.permisos);
   return [
-    db
-      .prepare(
-        'UPDATE usuarios SET rol = ?, permisos_personalizados = ? WHERE id = ?',
-      )
-      .bind(acceso.rol, aMedida ? 1 : 0, id),
     db.prepare('DELETE FROM usuario_roles WHERE usuario_id = ?').bind(id),
-    db
-      .prepare(
-        'INSERT INTO usuario_roles (usuario_id, rol_codigo) VALUES (?,?)',
-      )
-      .bind(id, rolDePerfil(acceso.rol)),
-    db.prepare('DELETE FROM usuario_permisos WHERE usuario_id = ?').bind(id),
-    ...(aMedida
-      ? acceso.permisos.map(p =>
-          db
-            .prepare(
-              'INSERT INTO usuario_permisos (usuario_id, permiso_codigo) VALUES (?,?)',
-            )
-            .bind(id, p),
+    ...roles.map(r =>
+      db
+        .prepare(
+          'INSERT INTO usuario_roles (usuario_id, rol_codigo) VALUES (?,?)',
         )
-      : []),
+        .bind(id, r),
+    ),
+    db
+      .prepare(`UPDATE usuarios SET rol = ${SQL_NIVEL_CUENTA} WHERE id = ?`)
+      .bind(id),
   ];
 }
-
-/** Permisos efectivos actuales de una cuenta (ordenados, para el historial). */
-export async function permisosActuales(
-  ctx: Ctx,
-  id: number,
-  personalizados: boolean,
-): Promise<string[]> {
-  const { results } = await sentenciaPermisosDe(
-    ctx.env,
-    id,
-    personalizados,
-  ).all<{ permiso_codigo: string }>();
-  return results.map(r => r.permiso_codigo).sort();
-}
-
-/**
- * Acceso que queda tras el cambio: los permisos marcados uno por uno o, si no se enviaron, los del perfil
- * (si cambió). `null` = no cambia el acceso.
- */
-export function accesoNuevo(
-  rol: Rol | undefined,
-  permisos: Permiso[] | undefined,
-  rolActual: Rol,
-): { rol: Rol; permisos: string[] } | null {
-  if (permisos) return { rol: rol ?? rolActual, permisos };
-  if (rol && rol !== rolActual) return { rol, permisos: permisosDePerfil(rol) };
-  return null;
-}
-
-/** Acceso de una cuenta nueva o recién aprobada: los permisos marcados o, si no se enviaron, los del perfil. */
-export const accesoInicial = (rol: Rol, permisos: Permiso[] | undefined) => ({
-  rol,
-  permisos: permisos ?? permisosDePerfil(rol),
-});
 
 /**
  * Protecciones del acceso: nadie se deja a sí mismo sin gestionar usuarios ni desactiva su cuenta, y
  * siempre queda al menos una cuenta activa que gestione usuarios (nadie queda fuera de la administración).
+ * `permisos` son los que tendrá la cuenta después del cambio.
  */
 export async function protegerAcceso(
   ctx: Ctx,

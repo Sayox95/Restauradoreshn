@@ -2,18 +2,20 @@ import type { z } from 'zod';
 import type { usuarioEditarEsquema } from '../../../../shared/esquemas';
 import { type Ctx, sentenciaAuditoria } from '../../../plumbing/contexto';
 import {
-  accesoNuevo,
   cargarUsuario,
-  permisosActuales,
+  permisosDeRoles,
   protegerAcceso,
-  sentenciasAcceso,
+  rolesActuales,
+  sentenciasRoles,
   validarCargo,
+  validarRoles,
 } from '../comun';
 import { verificarDisponible } from './crear-usuario';
 
 /**
- * Corrige los datos de una cuenta: nombre, correo, celular, cargo, perfil y permisos. El usuario no cambia
- * (es su identidad en el historial); el estado y la contraseña tienen sus propias acciones.
+ * Corrige los datos de una cuenta: nombre, correo, celular, cargo y roles. El usuario no cambia (es su
+ * identidad en el historial); el estado y la contraseña tienen sus propias acciones. Si cambian los roles,
+ * el historial guarda roles y permisos antes y después.
  */
 export async function editarUsuario(
   ctx: Ctx,
@@ -21,22 +23,29 @@ export async function editarUsuario(
   d: z.output<typeof usuarioEditarEsquema>,
 ) {
   const u = await cargarUsuario(ctx, id);
-  const acceso = accesoNuevo(d.rol, d.permisos, u.rol);
-  if (acceso) await protegerAcceso(ctx, id, { permisos: acceso.permisos });
+  const rolesAntes = await rolesActuales(ctx, id);
+  const cambianRoles =
+    !!d.roles && [...d.roles].sort().join() !== [...rolesAntes].sort().join();
+  let permisosAntes: string[] | undefined;
+  let permisosDespues: string[] | undefined;
+  if (cambianRoles) {
+    await validarRoles(ctx, d.roles!);
+    [permisosAntes, permisosDespues] = await Promise.all([
+      permisosDeRoles(ctx, rolesAntes),
+      permisosDeRoles(ctx, d.roles!),
+    ]);
+    await protegerAcceso(ctx, id, { permisos: permisosDespues });
+  }
   await validarCargo(ctx, d.cargo_id, u.cargo_id);
   if (d.correo && d.correo !== u.correo?.toLowerCase())
     await verificarDisponible(ctx, d.correo, null, id);
   const db = ctx.env.DB;
-  // En el historial queda qué permisos tenía y cuáles le quedan (si cambió el acceso).
-  const permisosAntes = acceso
-    ? await permisosActuales(ctx, id, !!u.permisos_personalizados)
-    : undefined;
   const antes = {
     nombre: u.nombre,
     correo: u.correo,
     telefono: u.telefono,
     cargo_id: u.cargo_id,
-    rol: u.rol,
+    roles: cambianRoles ? rolesAntes : undefined,
     permisos: permisosAntes,
   };
   const despues = {
@@ -44,8 +53,8 @@ export async function editarUsuario(
     correo: d.correo ?? u.correo,
     telefono: d.telefono,
     cargo_id: d.cargo_id === undefined ? u.cargo_id : d.cargo_id,
-    rol: acceso?.rol ?? u.rol,
-    permisos: acceso ? [...acceso.permisos].sort() : undefined,
+    roles: cambianRoles ? [...d.roles!].sort() : undefined,
+    permisos: permisosDespues,
   };
   await db.batch([
     db
@@ -60,7 +69,7 @@ export async function editarUsuario(
         ctx.ahora,
         id,
       ),
-    ...(acceso ? sentenciasAcceso(ctx, id, acceso) : []),
+    ...(cambianRoles ? sentenciasRoles(ctx, id, d.roles!) : []),
     sentenciaAuditoria(
       ctx.env,
       ctx.usuario.id,

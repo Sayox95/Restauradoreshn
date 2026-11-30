@@ -3,10 +3,9 @@ import {
   DOMINIO_CORREO,
   ELEMENTOS_MARCA,
   PATRON_USUARIO,
-  ROLES,
   usuarioDeCorreo,
 } from './constantes';
-import { type Permiso, TODOS_LOS_PERMISOS } from './permisos';
+import { PATRON_ROL, type Permiso, TODOS_LOS_PERMISOS } from './permisos';
 import { visitaEsquema } from './visitas';
 
 const textoOpcional = (max: number) =>
@@ -77,7 +76,7 @@ const telefonoObligatorio = z
   .regex(/^[0-9+()\-\s]{7,20}$/, 'Número de celular no válido');
 /** Cargo de la cuenta: un cargo del catálogo (pasa al personal de la inspección); null = sin cargo. */
 const cargo_id = z.number().int().positive().nullable().optional();
-/** Permisos a la medida de una cuenta (marcados uno por uno); sin enviar, valen los del perfil. */
+/** Permisos de un rol (marcados uno por uno en Administración → Roles). */
 const permisos = z
   .array(
     z
@@ -89,6 +88,12 @@ const permisos = z
   )
   .max(100)
   .transform(l => [...new Set(l)] as Permiso[]);
+/** Roles de una cuenta (al menos uno): la cuenta suma sus permisos. */
+const roles = z
+  .array(z.string().regex(PATRON_ROL, 'Rol no válido.'))
+  .min(1, 'Elija al menos un rol.')
+  .max(20)
+  .transform(l => [...new Set(l)]);
 const password = z
   .string()
   .min(8, 'La contraseña debe tener al menos 8 caracteres')
@@ -99,8 +104,7 @@ export const usuarioCrearEsquema = z.object({
   correo: correoInstitucional,
   nombre: nombrePersona,
   telefono: telefonoObligatorio,
-  rol: z.enum(ROLES),
-  permisos: permisos.optional(),
+  roles,
   cargo_id: cargo_id.transform(v => v ?? null),
 });
 
@@ -109,8 +113,7 @@ export const usuarioEditarEsquema = z.object({
   nombre: nombrePersona.optional(),
   correo: correoInstitucional.optional(),
   telefono,
-  rol: z.enum(ROLES).optional(),
-  permisos: permisos.optional(),
+  roles: roles.optional(),
   cargo_id,
 });
 
@@ -122,9 +125,22 @@ export const usuarioEditarFormEsquema = usuarioEditarEsquema.extend({
   ),
 });
 
-export const aprobarCuentaEsquema = z.object({
-  rol: z.enum(ROLES),
-  permisos: permisos.optional(),
+export const aprobarCuentaEsquema = z.object({ roles });
+
+/**
+ * Rol propio (Administración → Roles): nombre, para qué sirve, nivel para el personal de la inspección
+ * y permisos. El código sale del nombre al crearlo y no cambia.
+ */
+export const rolEsquema = z.object({
+  nombre: z.string().trim().min(3, 'Escriba el nombre del rol').max(60),
+  descripcion: textoOpcional(200),
+  nivel: z.number().int().min(1).max(3),
+  permisos: permisos.refine(l => l.length > 0, 'Marque al menos un permiso.'),
+});
+
+/** Eliminar un rol propio: el motivo es obligatorio (queda en el registro). */
+export const eliminarRolEsquema = z.object({
+  motivo: z.string().trim().min(1, 'Escriba el motivo').max(300),
 });
 
 export const motivoEsquema = z.object({ motivo: textoOpcional(300) });

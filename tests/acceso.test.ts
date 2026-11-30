@@ -257,7 +257,7 @@ describe('solicitudes de cuenta', () => {
       (
         await t.pedir('POST', `/api/v1/usuarios/${sol.id}/aprobar`, {
           cookie: admin.cookie,
-          cuerpo: { rol: 'tecnico' },
+          cuerpo: { roles: ['utcd_restauradores_tecnico'] },
         })
       ).status,
     ).toBe(200);
@@ -327,27 +327,46 @@ describe('permisos por módulo y acción (códigos del SSO)', () => {
   });
 });
 
-describe('permisos a la medida por usuario (el perfil es la plantilla)', () => {
+describe('roles: varios por cuenta y roles propios (lineamientos §22.6)', () => {
   const P = PermisosVisitas;
+  const R = {
+    tecnico: 'utcd_restauradores_tecnico',
+    supervisor: 'utcd_restauradores_supervisor',
+    admin: 'utcd_restauradores_administrador',
+  };
+  const crearRol = (cookie: string, cuerpo: object) =>
+    t.pedir('POST', '/api/v1/usuarios/roles', { cookie, cuerpo });
+  const rolesDe = (cookie: string, id: number, roles: string[]) =>
+    t.pedir('PATCH', `/api/v1/usuarios/${id}`, { cookie, cuerpo: { roles } });
 
-  it('se marcan permisos uno por uno: la cuenta queda personalizada y la sesión los toma al instante', async () => {
+  it('una cuenta suma los permisos de sus roles y quitar uno vale al instante', async () => {
     const admin = await t.crearUsuario('ana', 'admin');
     const sup = await t.crearUsuario('sara', 'supervisor');
-    // Supervisor que además gestiona catálogos, pero no exporta.
-    const permisos = [P.Registrar, P.Consultar, PermisosCatalogos.Gestionar];
+    const cat = (
+      await crearRol(admin.cookie, {
+        nombre: 'Catálogos',
+        descripcion: 'Mantiene los catálogos',
+        nivel: 1,
+        permisos: [PermisosCatalogos.Gestionar],
+      })
+    ).datos;
+    expect(cat.codigo).toBe('utcd_restauradores_catalogos');
     expect(
-      (
-        await t.pedir('PATCH', `/api/v1/usuarios/${sup.id}`, {
-          cookie: admin.cookie,
-          cuerpo: { permisos },
-        })
-      ).status,
+      (await rolesDe(admin.cookie, sup.id, [R.supervisor, cat.codigo])).status,
     ).toBe(200);
     const yo = (
       await t.pedir('GET', '/api/v1/sesion/yo', { cookie: sup.cookie })
     ).datos.usuario;
+    expect([...yo.permisos].sort()).toEqual(
+      [
+        P.Registrar,
+        P.Consultar,
+        P.Exportar,
+        PermisosCatalogos.Gestionar,
+      ].sort(),
+    );
+    expect(yo.roles).toEqual(['Supervisor', 'Catálogos']);
     expect(yo.rol).toBe('supervisor');
-    expect([...yo.permisos].sort()).toEqual([...permisos].sort());
     expect(
       (
         await t.pedir('GET', '/api/v1/catalogos/materiales', {
@@ -355,79 +374,142 @@ describe('permisos a la medida por usuario (el perfil es la plantilla)', () => {
         })
       ).status,
     ).toBe(200);
-    expect(
-      (await t.pedir('GET', '/api/v1/visitas/exportar', { cookie: sup.cookie }))
-        .status,
-    ).toBe(403);
+    // El historial guarda roles y permisos antes y después.
     const ficha = (
       await t.pedir('GET', `/api/v1/usuarios/${sup.id}`, {
         cookie: admin.cookie,
       })
     ).datos;
-    expect(ficha.permisos_personalizados).toBe(true);
-    // El historial guarda qué permisos tenía y cuáles le quedan.
+    expect(ficha.roles).toEqual([
+      { codigo: R.supervisor, nombre: 'Supervisor' },
+      { codigo: cat.codigo, nombre: 'Catálogos' },
+    ]);
     expect(ficha.historial[0]).toMatchObject({
       accion: 'editar',
-      antes: { permisos: [P.Consultar, P.Exportar, P.Registrar] },
-      despues: { permisos: [...permisos].sort() },
+      antes: { roles: [R.supervisor] },
+      despues: { roles: [cat.codigo, R.supervisor].sort() },
     });
-    // Volver a marcar exactamente los del perfil la deja sin personalizar.
-    await t.pedir('PATCH', `/api/v1/usuarios/${sup.id}`, {
-      cookie: admin.cookie,
-      cuerpo: { permisos: [P.Registrar, P.Consultar, P.Exportar] },
-    });
+    // Quitarle el rol vale al instante para su sesión.
+    await rolesDe(admin.cookie, sup.id, [R.supervisor]);
     expect(
       (
-        await t.pedir('GET', `/api/v1/usuarios/${sup.id}`, {
-          cookie: admin.cookie,
-        })
-      ).datos.permisos_personalizados,
-    ).toBe(false);
-    expect(
-      await t.DB.prepare('SELECT 1 FROM usuario_permisos WHERE usuario_id = ?')
-        .bind(sup.id)
-        .first(),
-    ).toBeNull();
-  });
-
-  it('al cambiar solo el perfil, la cuenta toma los permisos del nuevo perfil', async () => {
-    const admin = await t.crearUsuario('ana', 'admin');
-    const tec = await t.crearUsuario('tito', 'tecnico');
-    expect(
-      (
-        await t.pedir('PATCH', `/api/v1/usuarios/${tec.id}`, {
-          cookie: admin.cookie,
-          cuerpo: { rol: 'supervisor' },
+        await t.pedir('GET', '/api/v1/catalogos/materiales', {
+          cookie: sup.cookie,
         })
       ).status,
-    ).toBe(200);
-    const yo = (
-      await t.pedir('GET', '/api/v1/sesion/yo', { cookie: tec.cookie })
-    ).datos.usuario;
-    expect([...yo.permisos].sort()).toEqual([
-      P.Consultar,
-      P.Exportar,
-      P.Registrar,
+    ).toBe(403);
+  });
+
+  it('rol propio: código estable al renombrar; los del sistema no se editan ni se eliminan', async () => {
+    const admin = await t.crearUsuario('ana', 'admin');
+    const tec = await t.crearUsuario('tito', 'tecnico');
+    const datos = {
+      nombre: 'Jefe de zona',
+      descripcion: null,
+      nivel: 2,
+      permisos: [P.Registrar, P.Consultar],
+    };
+    const r = await crearRol(admin.cookie, datos);
+    expect(r.status).toBe(201);
+    expect(r.datos).toMatchObject({
+      codigo: 'utcd_restauradores_jefe_de_zona',
+      sistema: false,
+      nivel: 2,
+      cuentas: 0,
+    });
+    expect(
+      (await crearRol(admin.cookie, { ...datos, nombre: 'jefe de ZONA' }))
+        .status,
+    ).toBe(409);
+    expect(
+      (await crearRol(admin.cookie, { ...datos, permisos: [] })).status,
+    ).toBe(400);
+    const editado = await t.pedir(
+      'PATCH',
+      '/api/v1/usuarios/roles/utcd_restauradores_jefe_de_zona',
+      {
+        cookie: admin.cookie,
+        cuerpo: { ...datos, nombre: 'Jefe regional' },
+      },
+    );
+    expect(editado.datos).toMatchObject({
+      codigo: 'utcd_restauradores_jefe_de_zona',
+      nombre: 'Jefe regional',
+    });
+    // Del sistema: ni se edita ni se elimina.
+    expect(
+      (
+        await t.pedir('PATCH', `/api/v1/usuarios/roles/${R.tecnico}`, {
+          cookie: admin.cookie,
+          cuerpo: datos,
+        })
+      ).status,
+    ).toBe(400);
+    const eliminar = (codigo: string) =>
+      t.pedir('POST', `/api/v1/usuarios/roles/${codigo}/eliminar`, {
+        cookie: admin.cookie,
+        cuerpo: { motivo: 'Ya no se usa' },
+      });
+    expect((await eliminar(R.tecnico)).status).toBe(400);
+    // En uso: no se elimina.
+    await rolesDe(admin.cookie, tec.id, ['utcd_restauradores_jefe_de_zona']);
+    expect((await eliminar('utcd_restauradores_jefe_de_zona')).status).toBe(
+      409,
+    );
+    await rolesDe(admin.cookie, tec.id, [R.tecnico]);
+    expect((await eliminar('utcd_restauradores_jefe_de_zona')).status).toBe(
+      200,
+    );
+    // Queda en la base (no se borra) pero ya no se ofrece ni se puede asignar.
+    const lista = (
+      await t.pedir('GET', '/api/v1/usuarios/roles', { cookie: admin.cookie })
+    ).datos.data;
+    expect(lista.map((x: { codigo: string }) => x.codigo)).toEqual([
+      R.tecnico,
+      R.supervisor,
+      R.admin,
+    ]);
+    expect(
+      await t.DB.prepare(
+        "SELECT motivo_eliminado FROM roles WHERE codigo = 'utcd_restauradores_jefe_de_zona'",
+      ).first(),
+    ).toEqual({ motivo_eliminado: 'Ya no se usa' });
+    expect(
+      (await rolesDe(admin.cookie, tec.id, ['utcd_restauradores_jefe_de_zona']))
+        .status,
+    ).toBe(400);
+    // Un nombre nuevo igual al eliminado recibe otro código.
+    expect(
+      (await crearRol(admin.cookie, { ...datos, nombre: 'Jefe de zona' })).datos
+        .codigo,
+    ).toBe('utcd_restauradores_jefe_de_zona_2');
+    const eventos = (
+      await t.DB.prepare(
+        "SELECT evento FROM auditoria WHERE entidad = 'rol' ORDER BY id",
+      ).all<{ evento: string }>()
+    ).results.map(e => e.evento);
+    expect(eventos).toEqual([
+      'RolCreado',
+      'RolEditado',
+      'RolEliminado',
+      'RolCreado',
     ]);
   });
 
-  it('un permiso que no existe se rechaza', async () => {
+  it('una cuenta tiene al menos un rol y solo roles que existen', async () => {
     const admin = await t.crearUsuario('ana', 'admin');
     const tec = await t.crearUsuario('tito', 'tecnico');
-    const r = await t.pedir('PATCH', `/api/v1/usuarios/${tec.id}`, {
-      cookie: admin.cookie,
-      cuerpo: { permisos: ['utcd_restauradores_todo'] },
-    });
-    expect(r.status).toBe(400);
+    expect((await rolesDe(admin.cookie, tec.id, [])).status).toBe(400);
+    expect(
+      (await rolesDe(admin.cookie, tec.id, ['utcd_restauradores_nada'])).status,
+    ).toBe(400);
   });
 
   it('nadie se quita a sí mismo la gestión de usuarios ni desactiva su cuenta', async () => {
     const admin = await t.crearUsuario('ana', 'admin');
-    const quitar = await t.pedir('PATCH', `/api/v1/usuarios/${admin.id}`, {
-      cookie: admin.cookie,
-      cuerpo: { rol: 'supervisor' },
-    });
-    expect(quitar.status).toBe(400);
+    expect((await rolesDe(admin.cookie, admin.id, [R.supervisor])).status).toBe(
+      400,
+    );
     expect(
       (
         await t.pedir('POST', `/api/v1/usuarios/${admin.id}/desactivar`, {
@@ -438,27 +520,26 @@ describe('permisos a la medida por usuario (el perfil es la plantilla)', () => {
     ).toBe(400);
   });
 
-  it('siempre queda al menos una cuenta activa que gestione usuarios', async () => {
+  it('siempre queda al menos una cuenta activa que gestione usuarios (también al editar un rol)', async () => {
     const ana = await t.crearUsuario('ana', 'admin');
     const beto = await t.crearUsuario('beto', 'admin');
-    // Ana le quita a Beto la gestión de usuarios: queda Ana. Luego Beto ya no puede administrar.
-    expect(
-      (
-        await t.pedir('PATCH', `/api/v1/usuarios/${beto.id}`, {
-          cookie: ana.cookie,
-          cuerpo: { rol: 'supervisor' },
-        })
-      ).status,
-    ).toBe(200);
+    expect((await rolesDe(ana.cookie, beto.id, [R.supervisor])).status).toBe(
+      200,
+    );
     expect(
       (await t.pedir('GET', '/api/v1/usuarios', { cookie: beto.cookie }))
         .status,
     ).toBe(403);
-    // Con una cuenta a la medida que gestiona usuarios, la regla la cuenta (sqlTienePermiso).
-    await t.pedir('PATCH', `/api/v1/usuarios/${beto.id}`, {
-      cookie: ana.cookie,
-      cuerpo: { permisos: [PermisosUsuarios.Gestionar] },
-    });
+    // Un rol propio con la gestión de usuarios cuenta (sqlTienePermiso).
+    const gestion = (
+      await crearRol(ana.cookie, {
+        nombre: 'Gestión',
+        descripcion: null,
+        nivel: 1,
+        permisos: [PermisosUsuarios.Gestionar],
+      })
+    ).datos.codigo;
+    await rolesDe(ana.cookie, beto.id, [gestion]);
     expect(
       (
         await t.pedir('POST', `/api/v1/usuarios/${ana.id}/desactivar`, {
@@ -467,18 +548,24 @@ describe('permisos a la medida por usuario (el perfil es la plantilla)', () => {
         })
       ).status,
     ).toBe(200);
-    // Beto es ahora la única: nadie puede quitársela.
+    // Beto es ahora el único: no puede quitárselo ni con sus roles ni editando el rol.
+    expect((await rolesDe(beto.cookie, beto.id, [R.tecnico])).status).toBe(400);
     expect(
       (
-        await t.pedir('PATCH', `/api/v1/usuarios/${beto.id}`, {
+        await t.pedir('PATCH', `/api/v1/usuarios/roles/${gestion}`, {
           cookie: beto.cookie,
-          cuerpo: { permisos: [] },
+          cuerpo: {
+            nombre: 'Gestión',
+            descripcion: null,
+            nivel: 1,
+            permisos: [P.Registrar],
+          },
         })
       ).status,
     ).toBe(400);
   });
 
-  it('el personal de la inspección lo forman las cuentas que registran, de su nivel o menor', async () => {
+  it('el personal de la inspección: cuentas que registran, del mismo nivel o menor (el mayor de sus roles)', async () => {
     const sup = await t.crearUsuario('sara', 'supervisor');
     await t.crearUsuario('tito', 'tecnico');
     const admin = await t.crearUsuario('ana', 'admin');
@@ -487,14 +574,41 @@ describe('permisos a la medida por usuario (el perfil es la plantilla)', () => {
         await t.pedir('GET', '/api/v1/catalogos/visita', { cookie })
       ).datos.personal.map((p: { nombre: string }) => p.nombre);
     expect(await nombres(sup.cookie)).toEqual(['Nombre sara', 'Nombre tito']);
-    // Un técnico sin permiso de registrar ya no aparece.
     const tito = (await t.DB.prepare(
       "SELECT id FROM usuarios WHERE usuario = 'tito'",
     ).first<{ id: number }>())!.id;
-    await t.pedir('PATCH', `/api/v1/usuarios/${tito}`, {
+    // Con un rol propio de nivel 3, Tito queda por encima de la supervisora.
+    const alto = (
+      await crearRol(admin.cookie, {
+        nombre: 'Coordinador',
+        descripcion: null,
+        nivel: 3,
+        permisos: [P.Registrar],
+      })
+    ).datos.codigo;
+    await rolesDe(admin.cookie, tito, [R.tecnico, alto]);
+    expect(await nombres(sup.cookie)).toEqual(['Nombre sara']);
+    // Al bajar el nivel del rol, vuelve a aparecer.
+    await t.pedir('PATCH', `/api/v1/usuarios/roles/${alto}`, {
       cookie: admin.cookie,
-      cuerpo: { permisos: [] },
+      cuerpo: {
+        nombre: 'Coordinador',
+        descripcion: null,
+        nivel: 1,
+        permisos: [P.Registrar],
+      },
     });
+    expect(await nombres(sup.cookie)).toEqual(['Nombre sara', 'Nombre tito']);
+    // Sin permiso de registrar ya no aparece.
+    const sinRegistrar = (
+      await crearRol(admin.cookie, {
+        nombre: 'Solo catálogos',
+        descripcion: null,
+        nivel: 1,
+        permisos: [PermisosCatalogos.Gestionar],
+      })
+    ).datos.codigo;
+    await rolesDe(admin.cookie, tito, [sinRegistrar]);
     expect(await nombres(sup.cookie)).toEqual(['Nombre sara']);
   });
 });
