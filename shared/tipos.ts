@@ -22,9 +22,11 @@ export interface UsuarioSesion {
 export interface Pagina<T> {
   data: T[];
   currentPage: number;
-  lastPage: number;
+  /** Cantidad de páginas. */
+  pageCount: number;
   pageSize: number;
-  total: number;
+  /** Total de registros que cumplen los filtros. */
+  rowCount: number;
 }
 
 // ── Catálogos de la hoja de visita ─────────────────────────────────────────────────────────

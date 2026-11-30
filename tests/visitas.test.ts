@@ -136,7 +136,7 @@ describe('ver las visitas', () => {
     await registrar(ana.cookie, { visita_num: 'HV-20261101-090000' });
     expect(
       (await t.pedir('GET', '/api/v1/visitas/mios', { cookie: beto.cookie }))
-        .datos.total,
+        .datos.rowCount,
     ).toBe(1);
     expect(
       (await t.pedir('GET', `/api/v1/visitas/${id}`, { cookie: beto.cookie }))
@@ -149,7 +149,7 @@ describe('ver las visitas', () => {
     const todas = await t.pedir('GET', '/api/v1/visitas?q=BER', {
       cookie: sup.cookie,
     });
-    expect(todas.datos.total).toBe(2);
+    expect(todas.datos.rowCount).toBe(2);
     const det = await t.pedir('GET', `/api/v1/visitas/${id}`, {
       cookie: sup.cookie,
     });
@@ -176,7 +176,7 @@ describe('ver las visitas', () => {
     // Ana participó: la ve en su lista, en el detalle y descarga el PDF.
     expect(
       (await t.pedir('GET', '/api/v1/visitas/mios', { cookie: ana.cookie }))
-        .datos.total,
+        .datos.rowCount,
     ).toBe(1);
     expect(
       (await t.pedir('GET', `/api/v1/visitas/${id}`, { cookie: ana.cookie }))
@@ -199,7 +199,7 @@ describe('ver las visitas', () => {
     // Luis no participó: no la ve.
     expect(
       (await t.pedir('GET', '/api/v1/visitas/mios', { cookie: luis.cookie }))
-        .datos.total,
+        .datos.rowCount,
     ).toBe(0);
     expect(
       (await t.pedir('GET', `/api/v1/visitas/${id}`, { cookie: luis.cookie }))
@@ -225,23 +225,23 @@ describe('ver las visitas', () => {
       'restaurador',
       'restaurador',
     ]);
-    expect((await lista('?equipo=restaurador')).total).toBe(2);
+    expect((await lista('?equipo=restaurador')).rowCount).toBe(2);
     expect(
       (await lista('?circuitos=l-501')).data.map(
         (f: { visita_num: string }) => f.visita_num,
       ),
     ).toEqual(['HV-VIEJA']);
     // Varios circuitos a la vez.
-    expect((await lista('?circuitos=L-501,ber-l207')).total).toBe(2);
+    expect((await lista('?circuitos=L-501,ber-l207')).rowCount).toBe(2);
     expect(
       (await lista('?zona=norte')).data.map(
         (f: { visita_num: string }) => f.visita_num,
       ),
     ).toEqual(['HV-VIEJA']);
     // Varias zonas a la vez (la de la visita de datos de prueba y NORTE).
-    expect((await lista('?zona=norte,zona-que-no-existe')).total).toBe(1);
+    expect((await lista('?zona=norte,zona-que-no-existe')).rowCount).toBe(1);
     // Un valor que no está en la lista se ignora.
-    expect((await lista('?equipo=otro')).total).toBe(2);
+    expect((await lista('?equipo=otro')).rowCount).toBe(2);
   });
 
   it('exporta a CSV con permiso de exportar', async () => {
@@ -274,11 +274,11 @@ describe('eliminar inspecciones (permiso Eliminar)', () => {
     // Ya no aparece: lista, propias, detalle, PDF y CSV.
     expect(
       (await t.pedir('GET', '/api/v1/visitas', { cookie: sup.cookie })).datos
-        .total,
+        .rowCount,
     ).toBe(0);
     expect(
       (await t.pedir('GET', '/api/v1/visitas/mios', { cookie: tec.cookie }))
-        .datos.total,
+        .datos.rowCount,
     ).toBe(0);
     expect(
       (await t.pedir('GET', `/api/v1/visitas/${id}`, { cookie: admin.cookie }))
@@ -337,7 +337,7 @@ describe('eliminar inspecciones (permiso Eliminar)', () => {
     ).toBe(200);
     expect(
       (await t.pedir('GET', '/api/v1/visitas', { cookie: admin.cookie })).datos
-        .total,
+        .rowCount,
     ).toBe(0);
   });
 });
@@ -500,15 +500,15 @@ describe('contrato de la API (lineamientos §8)', () => {
     expect(Object.keys(lista.datos).sort()).toEqual([
       'currentPage',
       'data',
-      'lastPage',
+      'pageCount',
       'pageSize',
-      'total',
+      'rowCount',
     ]);
     expect(lista.datos).toMatchObject({
       currentPage: 1,
-      lastPage: 1,
+      pageCount: 1,
       pageSize: 10,
-      total: 1,
+      rowCount: 1,
     });
     // Lectura de un registro: el DTO sin envoltorio.
     const detalle = await t.pedir(
@@ -663,6 +663,29 @@ describe('editar inspecciones (permiso Editar)', () => {
         })
       ).status,
     ).toBe(409);
+  });
+
+  it('dos ediciones a la vez de la misma versión: solo una se guarda (condición en el SQL)', async () => {
+    const { admin, id, detalle } = await preparar();
+    const v = await detalle();
+    const con = (zona: string) =>
+      editar(admin.cookie, id, {
+        datos: { ...v.datos, zona },
+        observaciones: [],
+        motivo: 'Corrección',
+        version: v.version,
+      });
+    t.avanzar(60_000);
+    // Misma persona, mismo milisegundo: la marca de cada edición las distingue.
+    const r = await Promise.all([con('Occidente'), con('Centro')]);
+    expect(r.map(x => x.status).sort()).toEqual([200, 409]);
+    expect(r.find(x => x.status === 409)!.datos[0].message).toMatch(
+      /Otro usuario actualizó/,
+    );
+    // Una sola edición en el historial y los datos de la que ganó.
+    const ganadora = r.find(x => x.status === 200)!.datos;
+    expect(ganadora.ediciones).toBe(1);
+    expect((await detalle()).datos.zona).toBe(ganadora.datos.zona);
   });
 
   it('exige completo solo lo de las secciones que cambiaron', async () => {

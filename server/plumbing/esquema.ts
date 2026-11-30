@@ -141,6 +141,10 @@ export const EDITAR_INSPECCIONES = [
   `ALTER TABLE visitas_registro ADD COLUMN editado_por INTEGER REFERENCES usuarios(id)`,
 ];
 
+export const MARCA_EDICION = [
+  `ALTER TABLE visitas_registro ADD COLUMN edicion_marca TEXT`,
+];
+
 const existeTabla = (tabla: string) => async (env: Env) =>
   !!(await env.DB.prepare(
     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -243,6 +247,11 @@ export const CAMBIOS: Cambio[] = [
     migracion: '0014_editar_inspecciones.sql',
     sentencias: EDITAR_INSPECCIONES,
     yaAplicado: existeColumna('visitas_registro', 'editado_en'),
+  },
+  {
+    migracion: '0015_marca_edicion.sql',
+    sentencias: MARCA_EDICION,
+    yaAplicado: existeColumna('visitas_registro', 'edicion_marca'),
   },
 ];
 

@@ -526,7 +526,7 @@ function EnvioEnCurso() {
             aria-hidden
           >
             <div
-              className="h-full bg-marca-500 transition-[width]"
+              className="h-full bg-marca-500 transition-[width] motion-reduce:transition-none"
               style={{
                 width: `${(((a.actual - 1 + a.fraccion) / total) * 100).toFixed(1)}%`,
               }}

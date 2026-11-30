@@ -6,11 +6,8 @@ import {
 } from '../../../../shared/edicion';
 import type { EdicionVisita } from '../../../../shared/tipos';
 import { type Visita, faltantes } from '../../../../shared/visitas';
-import {
-  type Ctx,
-  detallarAviso,
-  sentenciaAuditoria,
-} from '../../../plumbing/contexto';
+import { type Ctx, detallarAviso } from '../../../plumbing/contexto';
+import { eventoDe } from '../../../plumbing/eventos';
 import { ApiError } from '../../../plumbing/http';
 import { COLUMNAS_DATOS, detalleVisita } from '../comun';
 import {
@@ -39,11 +36,7 @@ interface Edicion {
  */
 export async function editarVisita(ctx: Ctx, id: number, e: Edicion) {
   const actual = await detalleVisita(ctx, id);
-  if (e.version !== actual.version)
-    throw new ApiError(
-      409,
-      'La inspección cambió mientras la editaba. Recargue para ver la versión actual.',
-    );
+  if (e.version !== actual.version) throw otroUsuarioActualizo();
 
   const despues: Visita = {
     ...e.datos,
@@ -76,40 +69,66 @@ export async function editarVisita(ctx: Ctx, id: number, e: Edicion) {
   const fotosCambiadas = cambios
     .filter(c => c.campo.startsWith('foto.'))
     .map(c => Number(c.campo.slice(5)));
-  await db.batch([
+  // Concurrencia en el SQL (lineamientos §7): el primer paso marca la edición solo si la versión sigue
+  // siendo la que se abrió; los demás pasos corren solo si esa marca es la de esta edición. Si otra
+  // persona guardó en medio, no cambia nada y se responde 409.
+  const VERSION = `COALESCE(editado_en, registrado_en, 'original')`;
+  const MARCADA = `EXISTS (SELECT 1 FROM visitas_registro WHERE registro_id = ? AND edicion_marca = ?)`;
+  const token = crypto.randomUUID();
+  const marca = [id, token];
+  const resultado = await db.batch([
     db
       .prepare(
-        `UPDATE registros SET ${columnas.map(c => `${c} = ?`).join(', ')} WHERE id = ?`,
+        `UPDATE visitas_registro SET editado_en = ?, editado_por = ?, edicion_marca = ? WHERE registro_id = ? AND ${VERSION} = ?`,
       )
-      .bind(...columnas.map(c => datos[c] ?? null), id),
-    // Las inspecciones anteriores a la v3 no tienen fila en visitas_registro: se crea.
+      .bind(ctx.ahora, ctx.usuario.id, token, id, e.version),
+    // Las inspecciones anteriores a la v3 no tienen fila en visitas_registro: se crea (solo si sigue sin
+    // editarse por nadie).
     db
       .prepare(
-        `INSERT INTO visitas_registro (registro_id, editado_en, editado_por) VALUES (?,?,?)
-         ON CONFLICT(registro_id) DO UPDATE SET editado_en = excluded.editado_en, editado_por = excluded.editado_por`,
+        `INSERT INTO visitas_registro (registro_id, editado_en, editado_por, edicion_marca)
+         SELECT ?, ?, ?, ? WHERE ? = 'original' AND NOT EXISTS (SELECT 1 FROM visitas_registro WHERE registro_id = ?)`,
       )
-      .bind(id, ctx.ahora, ctx.usuario.id),
+      .bind(id, ctx.ahora, ctx.usuario.id, token, e.version, id),
+    db
+      .prepare(
+        `UPDATE registros SET ${columnas.map(c => `${c} = ?`).join(', ')} WHERE id = ? AND ${MARCADA}`,
+      )
+      .bind(...columnas.map(c => datos[c] ?? null), id, ...marca),
     ...fotosCambiadas.map(orden =>
       db
         .prepare(
-          'UPDATE registros_fotos SET observacion = ? WHERE visita_num = ? AND orden = ?',
+          `UPDATE registros_fotos SET observacion = ? WHERE visita_num = ? AND orden = ? AND ${MARCADA}`,
         )
-        .bind(obsDespues[orden] ?? null, actual.visita_num, orden),
+        .bind(obsDespues[orden] ?? null, actual.visita_num, orden, ...marca),
     ),
-    sentenciaAuditoria(
-      ctx.env,
-      ctx.usuario.id,
-      'editar',
-      'visita',
-      id,
-      null,
-      { motivo: e.motivo, cambios },
-      ctx.ahora,
-    ),
+    db
+      .prepare(
+        `INSERT INTO auditoria (usuario_id, accion, evento, entidad, entidad_id, antes, despues, creado_en)
+         SELECT ?, 'editar', ?, 'visita', ?, NULL, ?, ? WHERE ${MARCADA}`,
+      )
+      .bind(
+        ctx.usuario.id,
+        eventoDe('editar', 'visita'),
+        id,
+        JSON.stringify({ motivo: e.motivo, cambios }),
+        ctx.ahora,
+        ...marca,
+      ),
   ]);
+  const marcada =
+    (resultado[0]?.meta.changes ?? 0) + (resultado[1]?.meta.changes ?? 0);
+  if (!marcada) throw otroUsuarioActualizo();
   detallarAviso(ctx, 'Inspección actualizada', actual.visita_num);
   return detalleVisita(ctx, id);
 }
+
+/** 409 de concurrencia (lineamientos §8): otra persona guardó la inspección después de abrirla. */
+const otroUsuarioActualizo = () =>
+  new ApiError(
+    409,
+    'Otro usuario actualizó la inspección. Recargue para ver la versión actual.',
+  );
 
 /** Ediciones de la inspección, de la más reciente a la más antigua. */
 export async function historialVisita(

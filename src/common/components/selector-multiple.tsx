@@ -125,7 +125,7 @@ export function SelectorMultiple<T extends string>({
           {resumen}
         </span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-slate-500 transition ${abierto ? 'rotate-180' : ''}`}
+          className={`h-4 w-4 shrink-0 text-slate-500 transition motion-reduce:transition-none ${abierto ? 'rotate-180' : ''}`}
           aria-hidden
         />
       </button>

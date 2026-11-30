@@ -189,7 +189,7 @@ export function Opciones({
             role="radio"
             aria-checked={elegida}
             onClick={() => onCambio(elegida ? '' : o)}
-            className={`min-h-[48px] rounded-xl border-2 text-[15px] font-bold transition active:scale-[0.98] ${
+            className={`min-h-[48px] rounded-xl border-2 text-[15px] font-bold transition active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 ${
               elegida
                 ? tonoRespuesta(o)
                 : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'

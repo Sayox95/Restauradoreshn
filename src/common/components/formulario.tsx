@@ -3,7 +3,8 @@
  * regla valida en la pantalla y en el servidor. Al migrar a TI, el esquema pasa a yup casi línea por línea.
  */
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { InputHTMLAttributes, ReactNode } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
+import { type InputHTMLAttributes, type ReactNode, useState } from 'react';
 import {
   type DefaultValues,
   type FieldValues,
@@ -66,18 +67,39 @@ export function CampoForm<T extends FieldValues>({
 } & Omit<InputHTMLAttributes<HTMLInputElement>, 'name' | 'form' | 'id'>) {
   const idCampo = id ?? `f-${String(nombre).replace(/\./g, '-')}`;
   const conError = !!form.formState.errors[nombre];
+  // Contraseñas con el ojo para mostrarla (lineamientos §12, «Cambiar contraseña»).
+  const esClave = props.type === 'password';
+  const [verClave, setVerClave] = useState(false);
   return (
     <div>
       <label htmlFor={idCampo} className="etiqueta">
         {etiqueta}
       </label>
-      <input
-        id={idCampo}
-        className={`campo ${conError ? 'border-rose-400' : ''} ${className}`}
-        aria-invalid={conError}
-        {...props}
-        {...form.register(nombre)}
-      />
+      <div className="relative">
+        <input
+          id={idCampo}
+          className={`campo ${esClave ? 'pr-12' : ''} ${conError ? 'border-rose-400' : ''} ${className}`}
+          aria-invalid={conError}
+          {...props}
+          type={esClave && verClave ? 'text' : props.type}
+          {...form.register(nombre)}
+        />
+        {esClave && (
+          <button
+            type="button"
+            onClick={() => setVerClave(v => !v)}
+            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-slate-500 hover:text-slate-700"
+            aria-label={verClave ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+            aria-pressed={verClave}
+          >
+            {verClave ? (
+              <EyeOff className="h-5 w-5" aria-hidden />
+            ) : (
+              <Eye className="h-5 w-5" aria-hidden />
+            )}
+          </button>
+        )}
+      </div>
       {ayuda && !conError && (
         <p className="mt-1 text-xs text-slate-500">{ayuda}</p>
       )}

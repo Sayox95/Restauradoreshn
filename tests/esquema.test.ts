@@ -73,6 +73,7 @@ describe('migraciones', () => {
       '0012_evento_auditoria.sql',
       '0013_idempotencia.sql',
       '0014_editar_inspecciones.sql',
+      '0015_marca_edicion.sql',
     ]);
     expect((await columnas())!.n).toBe(100);
     // La visita anterior queda «registrada» y la ve quien puede consultar todas.

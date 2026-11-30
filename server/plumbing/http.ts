@@ -93,9 +93,11 @@ export function paginacion(url: URL, porDefecto = 25) {
 export interface Pagina<T> {
   data: T[];
   currentPage: number;
-  lastPage: number;
+  /** Cantidad de páginas. */
+  pageCount: number;
   pageSize: number;
-  total: number;
+  /** Total de registros que cumplen los filtros. */
+  rowCount: number;
 }
 export const pagina = <T>(
   data: T[],
@@ -105,9 +107,9 @@ export const pagina = <T>(
 ): Pagina<T> => ({
   data,
   currentPage: actual,
-  lastPage: Math.max(1, Math.ceil(total / porPagina)),
+  pageCount: Math.max(1, Math.ceil(total / porPagina)),
   pageSize: porPagina,
-  total,
+  rowCount: total,
 });
 /** Lista completa (catálogos, cuentas) en la misma forma: una sola página con todo. */
 export const listaCompleta = <T>(data: T[]): Pagina<T> =>

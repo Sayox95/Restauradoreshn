@@ -17,8 +17,8 @@ en la nube**; el stack se queda en Cloudflare (Pages + Functions + D1 + R2).
 ## Reglas del proyecto
 
 - **Git**: excepción acordada con el dueño del proyecto: los cambios van **directo a `main`** (sin ramas
-  ni PR). Commits `tipo(módulo): qué cambia` (≤ 72 caracteres), cuerpo en viñetas que explique el porqué,
-  **sin líneas de atribución**.
+  ni PR). Commits `tipo(módulo): resumen` (≤ 72 caracteres, en imperativo y minúscula, sin punto), cuerpo
+  en viñetas que explique el porqué, **sin líneas de atribución**.
 - **Idioma**: textos, comentarios y nombres en español.
 - **Antes de subir**: `npm run verificar` (tsc, eslint, pruebas y build) sin errores, y `npm run format`.
 - **Versión** (lineamientos §11): SemVer en `package.json`, visible en Mi cuenta y en el menú. Cada
@@ -95,8 +95,11 @@ Se revisan con TI al migrar al marco de TI.
   antes → después, pide el motivo y guarda todo en una sola escritura.
 - No se editan el folio, quién y cuándo registró, la firma ni las fotos (solo su observación).
 - El servidor recalcula los cambios (`shared/edicion.ts`), exige completo solo lo de las secciones que
-  cambiaron (las antiguas pueden tener datos que hoy se piden) y rechaza con 409 si la inspección
-  cambió desde que se abrió (`version`). Historial en `auditoria` (motivo y cambios).
+  cambiaron (las antiguas pueden tener datos que hoy se piden) y rechaza con 409 «Otro usuario
+  actualizó…» si la inspección cambió desde que se abrió (`version`). La condición va en el SQL
+  (lineamientos §7): el primer paso del batch marca la edición (`edicion_marca`, única por edición) solo
+  si la versión sigue vigente, y los demás pasos corren solo con esa marca. Historial en `auditoria`
+  (motivo y cambios por elemento en listas).
 
 ## Actualizaciones de la app
 
@@ -126,7 +129,11 @@ Se revisan con TI al migrar al marco de TI.
   `visita_materiales`, personal (hoy JSON) → `visita_personal`; el resto se queda en columnas.
   Requiere mover los datos de producción: antes presentar el plan (qué se mueve, respaldo y
   verificación) y esperar la confirmación del dueño del proyecto.
-- **Alcance por sector** — cuando se sectorice: el técnico ve sus inspecciones, el supervisor las de
-  su sector y el administrador todas. Como en el sistema de referencia: sectores asignados al usuario
-  (`usuarios_sectores`, sin sectores = todos) aplicados en `filtroVisitas`; el código sigue preguntando
-  solo por permisos. Hoy el supervisor (permiso Consultar) ve todas.
+- **Alcance por sector** — cuando se sectorice, con la regla de los lineamientos 2.2 (§6 y §22): el
+  técnico ve sus inspecciones, el supervisor las de sus sectores y el administrador todas. Sectores de
+  cada cuenta en `usuarios_sectores`; «Todos los sectores» es un dato de la cuenta
+  (`usuarios.todos_los_sectores`, primera opción del mismo selector), no un permiso. **Se niega por
+  defecto:** sin sectores no ve nada administrativo; lo propio (lo que registró o donde figura en el
+  personal) se ve siempre. Un solo lugar resuelve el alcance (`filtroVisitas`); el código sigue
+  preguntando solo por permisos. Al aplicarlo, una migración da «Todos los sectores» a quien hoy tiene
+  Consultar. Hoy el supervisor (permiso Consultar) ve todas.

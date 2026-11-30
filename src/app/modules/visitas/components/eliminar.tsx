@@ -18,10 +18,10 @@ export function BotonEliminar({ id, folio }: { id: number; folio: string }) {
   const [abierta, setAbierta] = useState(false);
   return (
     <>
-      <div className="tarjeta overflow-hidden">
+      <div className="tarjeta overflow-hidden border border-rose-200">
         <button
           onClick={() => setAbierta(true)}
-          className="flex min-h-[56px] w-full items-center justify-center gap-2 px-4 py-3 hover:bg-slate-50"
+          className="flex min-h-[56px] w-full items-center justify-center gap-2 px-4 py-3 hover:bg-rose-50"
         >
           <Trash2 className="h-5 w-5 shrink-0 text-rose-500" aria-hidden />
           <span className="font-medium text-rose-700">Eliminar inspección</span>
@@ -66,6 +66,7 @@ function DialogoEliminar({
   return (
     <Hoja
       abierta
+      ocupada={form.formState.isSubmitting ? 'Eliminando…' : undefined}
       titulo="Eliminar inspección"
       onCerrar={onCerrar}
       pie={

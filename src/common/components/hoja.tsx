@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -9,18 +9,24 @@ export function Hoja({
   titulo,
   children,
   pie,
+  ocupada,
 }: {
   abierta: boolean;
   onCerrar: () => void;
   titulo: string;
   children: ReactNode;
   pie?: ReactNode;
+  /**
+   * Mientras se guarda: un velo cubre solo esta ventana con el mensaje (p. ej. «Guardando cambios…») y
+   * no se puede cerrar ni tocar (lineamientos §12, «Guardar»).
+   */
+  ocupada?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // La función de cierre puede cambiar en cada render (p. ej. la pantalla se redibuja cada minuto):
   // se usa la última sin reinstalar el efecto, que devolvería el foco y cortaría lo que se escribe.
   const cerrar = useRef(onCerrar);
-  cerrar.current = onCerrar;
+  cerrar.current = ocupada ? () => {} : onCerrar;
   useEffect(() => {
     if (!abierta) return;
     const previo = document.activeElement as HTMLElement | null;
@@ -44,7 +50,7 @@ export function Hoja({
     >
       <div
         className="anim-fondo absolute inset-0 bg-slate-900/50"
-        onClick={onCerrar}
+        onClick={() => cerrar.current()}
         aria-hidden
       />
       <div
@@ -54,7 +60,8 @@ export function Hoja({
         <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3">
           <h2 className="flex-1 text-lg font-bold">{titulo}</h2>
           <button
-            onClick={onCerrar}
+            onClick={() => cerrar.current()}
+            disabled={!!ocupada}
             className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"
             aria-label="Cerrar"
           >
@@ -69,6 +76,19 @@ export function Hoja({
         {pie && (
           <div className="pb-pie border-t border-slate-100 px-5 pt-3">
             {pie}
+          </div>
+        )}
+        {ocupada && (
+          <div
+            className="anim-fondo absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-t-3xl bg-white/85 backdrop-blur-[2px] sm:rounded-3xl"
+            role="status"
+            aria-live="polite"
+          >
+            <Loader2
+              className="h-9 w-9 animate-spin text-marca-600"
+              aria-hidden
+            />
+            <p className="text-base font-bold text-slate-900">{ocupada}</p>
           </div>
         )}
       </div>

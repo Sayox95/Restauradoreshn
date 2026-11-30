@@ -212,8 +212,8 @@ function EsqueletoDetalle() {
         <div className={`h-7 w-2/3 max-w-sm ${barra}`} />
         <div className={`h-4 w-1/2 max-w-xs ${barra}`} />
       </div>
-      <div className="tarjeta mb-4 grid grid-cols-3 gap-2 p-3 sm:grid-cols-6">
-        {Array.from({ length: 6 }, (_, i) => (
+      <div className="tarjeta mb-4 grid grid-cols-3 gap-2 p-3 sm:grid-cols-5">
+        {Array.from({ length: 5 }, (_, i) => (
           <div key={i} className="space-y-1.5 py-1">
             <div className={`mx-auto h-3 w-12 ${barra}`} />
             <div className={`mx-auto h-4 w-16 ${barra}`} />
@@ -284,7 +284,7 @@ function Historial({ id, total }: { id: number; total: number }) {
       >
         <span className="flex-1">Historial de cambios ({total})</span>
         <ChevronDown
-          className={`h-5 w-5 transition-transform ${abierto ? 'rotate-180' : ''}`}
+          className={`h-5 w-5 transition-transform motion-reduce:transition-none ${abierto ? 'rotate-180' : ''}`}
           aria-hidden
         />
       </button>
@@ -382,7 +382,6 @@ export function VerVisita() {
     ['Tipo de visita', v.tipo_visita ?? '—'],
     ['Llegada', v.hora_llegada ?? '—'],
     ['Salida', v.hora_salida ?? '—'],
-    ['Energis', v.codigo_energis ?? '—'],
     ['Circuito', v.circuito ?? '—'],
   ];
 
@@ -420,7 +419,7 @@ export function VerVisita() {
         )}
       </div>
 
-      <dl className="tarjeta mb-4 grid grid-cols-3 divide-slate-100 sm:grid-cols-6">
+      <dl className="tarjeta mb-4 grid grid-cols-3 divide-slate-100 sm:grid-cols-5">
         {rapidos.map(([t, valor]) => (
           <div key={t} className="px-3 py-2.5 text-center">
             <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">

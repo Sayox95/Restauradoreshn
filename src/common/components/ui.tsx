@@ -164,7 +164,7 @@ export function Segmentado<T extends string | number>({
           role="radio"
           aria-checked={valor === o.valor}
           onClick={() => onChange(o.valor)}
-          className={`min-h-[36px] whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition ${valor === o.valor ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}
+          className={`min-h-[36px] whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition motion-reduce:transition-none ${valor === o.valor ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}
         >
           {o.texto}
         </button>

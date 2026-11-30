@@ -331,7 +331,7 @@ export function ListarVisitas() {
   const { refetch } = consulta;
   useEffect(() => alEnviarInspecciones(() => void refetch()), [refetch]);
   const datos = consulta.data;
-  const paginas = datos?.lastPage ?? 1;
+  const paginas = datos?.pageCount ?? 1;
 
   return (
     <div>

@@ -31,7 +31,6 @@ import {
   Save,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import { CajaError, Cargando, Vacio } from '@components/ui';
 import { useConfirmar } from '@components/confirm-dialog';
@@ -724,8 +723,8 @@ function Confirmar({
   })).filter(s => s.lista.length);
   return (
     <>
-      {form.formState.isSubmitting && <GuardandoCambios />}
       <Hoja
+        ocupada={form.formState.isSubmitting ? 'Guardando cambios…' : undefined}
         abierta
         titulo="Confirmar cambios"
         onCerrar={onCerrar}
@@ -777,33 +776,5 @@ function Confirmar({
         </div>
       </Hoja>
     </>
-  );
-}
-
-/** Pantalla bloqueante mientras se guardan los cambios (no se puede tocar nada ni repetir el envío). */
-function GuardandoCambios() {
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 px-6 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Guardando cambios"
-    >
-      <div
-        className="w-full max-w-xs rounded-2xl bg-white p-6 text-center shadow-xl"
-        role="status"
-        aria-live="polite"
-      >
-        <Loader2
-          className="mx-auto h-10 w-10 animate-spin text-marca-600"
-          aria-hidden
-        />
-        <p className="mt-4 text-lg font-bold text-slate-900">
-          Guardando cambios…
-        </p>
-        <p className="mt-1 text-sm text-slate-500">No cierre la app.</p>
-      </div>
-    </div>,
-    document.body,
   );
 }
