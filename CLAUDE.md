@@ -123,7 +123,9 @@ Se revisan con TI al migrar al marco de TI.
 
 ## Pendientes acordados
 
-- **Optimizar `registros` (96 columnas, límite de D1: 100)** — después de estabilizar la versión 3.
+- **Optimizar `registros` (89 columnas, límite de D1: 100)** — las 7 columnas sin uso del sistema anterior ya
+  se quitaron (migraciones 0017 y 0018; la fecha de registro anterior pasó a `visitas_registro`). Etapa 2,
+  cuando haga falta espacio o reportes:
   Pasar lo repetido a tablas hijas: módems 1 y 2 → `visita_modems`, materiales (hoy JSON) →
   `visita_materiales`, personal (hoy JSON) → `visita_personal`; el resto se queda en columnas.
   Requiere mover los datos de producción: antes presentar el plan (qué se mueve, respaldo y

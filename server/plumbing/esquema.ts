@@ -170,6 +170,13 @@ export const QUITAR_COLUMNAS_SIN_USO = [
   `ALTER TABLE registros DROP COLUMN tablero_marca`,
 ];
 
+export const FECHA_REGISTRO_ANTERIOR = [
+  `ALTER TABLE registros ADD COLUMN created_at TEXT`,
+  `INSERT INTO visitas_registro (registro_id, registrado_en) SELECT r.id, CASE WHEN instr(r.created_at, 'T') > 0 THEN r.created_at ELSE replace(r.created_at, ' ', 'T') || '.000Z' END FROM registros r WHERE r.created_at IS NOT NULL AND r.created_at <> '' AND NOT EXISTS (SELECT 1 FROM visitas_registro v WHERE v.registro_id = r.id)`,
+  `UPDATE visitas_registro SET registrado_en = (SELECT CASE WHEN instr(r.created_at, 'T') > 0 THEN r.created_at ELSE replace(r.created_at, ' ', 'T') || '.000Z' END FROM registros r WHERE r.id = visitas_registro.registro_id) WHERE registrado_en IS NULL AND EXISTS (SELECT 1 FROM registros r WHERE r.id = visitas_registro.registro_id AND r.created_at IS NOT NULL AND r.created_at <> '')`,
+  `ALTER TABLE registros DROP COLUMN created_at`,
+];
+
 const existeTabla = (tabla: string) => async (env: Env) =>
   !!(await env.DB.prepare(
     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -290,6 +297,13 @@ export const CAMBIOS: Cambio[] = [
     yaAplicado: async env =>
       !(await existeColumna('registros', 'reset_alarma')(env)) &&
       !(await existeColumna('registros', 'tablero_marca')(env)),
+  },
+  {
+    migracion: '0018_fecha_registro_anterior.sql',
+    sentencias: FECHA_REGISTRO_ANTERIOR,
+    // Solo las bases del sistema anterior tienen created_at.
+    yaAplicado: async env =>
+      !(await existeColumna('registros', 'created_at')(env)),
   },
 ];
 

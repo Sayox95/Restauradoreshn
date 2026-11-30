@@ -39,11 +39,13 @@ describe('migraciones', () => {
       t.DB.prepare('SELECT COUNT(*) AS n FROM pragma_table_info(?)')
         .bind('registros')
         .first<{ n: number }>();
+    // Como allá, la tabla trae created_at (cuándo se guardó en el sistema anterior, texto en UTC).
+    await t.DB.exec('ALTER TABLE registros ADD COLUMN created_at TEXT;');
     for (let i = (await columnas())!.n; i < 100; i++)
       await t.DB.exec(`ALTER TABLE registros ADD COLUMN extra_${i} TEXT;`);
     // Una visita guardada por la versión anterior (sin usuario).
     await t.DB.prepare(
-      "INSERT INTO registros (visita_num, fecha_visita, has_modem1) VALUES ('HV-ANTERIOR', '2026-10-01', 1)",
+      "INSERT INTO registros (visita_num, fecha_visita, has_modem1, created_at) VALUES ('HV-ANTERIOR', '2026-10-01', 1, '2026-10-01 20:14:38')",
     ).run();
     await t.DB.exec(
       'CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL);',
@@ -76,15 +78,22 @@ describe('migraciones', () => {
       '0015_marca_edicion.sql',
       '0016_roles_propios.sql',
       '0017_quitar_columnas_sin_uso.sql',
+      '0018_fecha_registro_anterior.sql',
     ]);
-    // 0017 quita las 6 columnas sin uso del formulario anterior.
-    expect((await columnas())!.n).toBe(94);
+    // 0017 quita las 6 columnas sin uso del formulario anterior y 0018 la de la fecha anterior.
+    expect((await columnas())!.n).toBe(93);
     // La visita anterior queda «registrada» y la ve quien puede consultar todas.
     const lista = (
       await t.pedir('GET', '/api/v1/visitas', { cookie: sup.cookie })
     ).datos;
     expect(lista.data).toMatchObject([
-      { visita_num: 'HV-ANTERIOR', estado: 'registrada', registrado_por: null },
+      {
+        visita_num: 'HV-ANTERIOR',
+        estado: 'registrada',
+        registrado_por: null,
+        // La fecha del sistema anterior pasó a registrado_en, en ISO UTC.
+        registrado_en: '2026-10-01T20:14:38.000Z',
+      },
     ]);
     expect(
       (
