@@ -7,13 +7,11 @@ import { ChevronDown, FileDown, ImageOff, Loader2, Pencil } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { BadgeVisita, CajaError, Encabezado, Vacio } from '@components/ui';
-import { type Columna, Tabla } from '@components/tabla';
 import { VisorFotos } from '@components/visor-fotos';
 import { useAccess } from '@common/seguridad/acceso';
 import { TONO } from '@common/tonos';
 import { fecha, fechaHora } from '@common/utils/fechas';
 import type { FotoVisita } from '@shared/tipos';
-import type { Visita } from '@shared/visitas';
 import { descargar } from '@common/utils/descargar';
 import { useAvisos } from '@components/toast';
 import { mensajeError } from '@common/http/api';
@@ -27,6 +25,7 @@ import {
 import { ListaCambios } from '../../components/cambios';
 import { urlEditarVisita } from '../../urls';
 import { BotonEliminar } from '../../components/eliminar';
+import { ListaMateriales } from '../../components/materiales';
 import {
   type BloqueFicha,
   type CampoFicha,
@@ -237,18 +236,6 @@ function EsqueletoDetalle() {
   );
 }
 
-type Material = Visita['materiales'][number];
-const COLUMNAS_MATERIALES: Columna<Material>[] = [
-  { titulo: 'Código', celda: m => m.codigo ?? '—', clase: 'whitespace-nowrap' },
-  {
-    titulo: 'Descripción',
-    celda: m => <span className="font-semibold">{m.desc}</span>,
-  },
-  { titulo: 'Unidad', celda: m => m.unidad ?? '—' },
-  { titulo: 'Cantidad', celda: m => m.cant ?? '—', clase: 'text-right' },
-  { titulo: 'Motivo', celda: m => m.motivo ?? '—' },
-];
-
 /** Un renglón «Registro / Última edición  fecha · persona» del encabezado. */
 function Autoria({
   hecho,
@@ -442,26 +429,7 @@ export function VerVisita() {
 
       {v.materiales.length > 0 && (
         <Tarjeta titulo="Materiales utilizados">
-          <Tabla
-            etiqueta="Materiales"
-            filas={v.materiales}
-            clave={m => `${m.codigo}-${m.desc}`}
-            columnas={COLUMNAS_MATERIALES}
-            tarjeta={m => (
-              <>
-                <p className="font-semibold text-slate-900">{m.desc}</p>
-                <p className="text-xs text-slate-500">
-                  {[
-                    m.codigo,
-                    `${m.cant ?? ''} ${m.unidad ?? ''}`.trim(),
-                    m.motivo,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              </>
-            )}
-          />
+          <ListaMateriales materiales={v.materiales} />
           {v.obs_materiales && (
             <Bloque
               b={{

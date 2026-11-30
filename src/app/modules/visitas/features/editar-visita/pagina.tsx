@@ -30,7 +30,7 @@ import {
   Pencil,
   Save,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { CajaError, Cargando, Vacio } from '@components/ui';
 import { useConfirmar } from '@components/confirm-dialog';
@@ -48,6 +48,7 @@ import { fijarModoCaptura } from '@common/menu/modo-captura';
 import { marcarTrabajo } from '@common/pwa/trabajo';
 import { ValoresAnteriores } from '../../components/campos';
 import { ListaCambios } from '../../components/cambios';
+import { ListaMateriales } from '../../components/materiales';
 import {
   type Borrador,
   type Cambios,
@@ -520,25 +521,31 @@ function Resumen({
   return (
     <>
       {materiales.length > 0 && (
-        <Lista
-          titulo="Materiales"
-          cambio={cambiados.has('materiales')}
-          items={materiales.map(m => ({
-            principal: m.desc ?? '—',
-            detalle: m.motivo ?? '',
-            derecha: `${m.cant ?? '—'} ${m.unidad ?? ''}`.trim(),
-          }))}
-        />
+        <Lista titulo="Materiales" cambio={cambiados.has('materiales')}>
+          <ListaMateriales
+            materiales={materiales}
+            resaltada={cambiados.has('materiales')}
+          />
+        </Lista>
       )}
       {personal.length > 0 && (
         <Lista
           titulo="Personal de la inspección"
           cambio={cambiados.has('personal')}
-          items={personal.map(p => ({
-            principal: p.nombre || '—',
-            detalle: p.cargo ?? '',
-          }))}
-        />
+        >
+          <ul
+            className={`divide-y divide-slate-100 rounded-xl border ${cambiados.has('personal') ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'}`}
+          >
+            {personal.map((p, k) => (
+              <li key={k} className="px-3 py-2">
+                <p className="text-sm font-semibold text-slate-900">
+                  {p.nombre || '—'}
+                </p>
+                {p.cargo && <p className="text-xs text-slate-500">{p.cargo}</p>}
+              </li>
+            ))}
+          </ul>
+        </Lista>
       )}
       {filas.length > 0 && (
         <dl className="columns-2 gap-x-4 lg:columns-3">
@@ -564,15 +571,15 @@ function Resumen({
   );
 }
 
-/** Materiales o personal en el resumen: uno por renglón (con su detalle debajo). */
+/** Materiales o personal en el resumen: su título (con «cambió» si se modificó) y la lista. */
 function Lista({
   titulo,
   cambio,
-  items,
+  children,
 }: {
   titulo: string;
   cambio: boolean;
-  items: { principal: string; detalle: string; derecha?: string }[];
+  children: ReactNode;
 }) {
   return (
     <div className="mb-3">
@@ -584,27 +591,7 @@ function Lista({
           </mark>
         )}
       </p>
-      <ul
-        className={`divide-y divide-slate-100 rounded-xl border ${cambio ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'}`}
-      >
-        {items.map((x, k) => (
-          <li key={k} className="flex items-start gap-3 px-3 py-2">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-slate-900">
-                {x.principal}
-              </p>
-              {x.detalle && (
-                <p className="text-xs text-slate-500">{x.detalle}</p>
-              )}
-            </div>
-            {x.derecha && (
-              <span className="whitespace-nowrap text-sm font-semibold text-slate-900">
-                {x.derecha}
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
+      {children}
     </div>
   );
 }
