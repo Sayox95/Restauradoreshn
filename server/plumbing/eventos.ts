@@ -9,6 +9,7 @@ const ENTIDAD_CATALOGO: Record<string, string> = {
   tipos: 'TipoRestaurador',
   marcas: 'MarcaModelo',
   cargos: 'Cargo',
+  grupos: 'GrupoMaterial',
 };
 
 export const EVENTOS: Record<string, string> = {

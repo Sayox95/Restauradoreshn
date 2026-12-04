@@ -67,6 +67,16 @@ export interface Material {
   nombre: string;
   unidad: string | null;
   stock: number | null;
+  /** Grupo: en la administración, su nombre; en el formulario, su código (p. ej. «baterias»). */
+  grupo_id?: number | null;
+  grupo: string | null;
+  activo: boolean;
+}
+/** Grupo de materiales (catálogo con código; «baterias» alimenta «Cambio de baterías»). */
+export interface GrupoMaterial {
+  id: number;
+  codigo: string;
+  nombre: string;
   activo: boolean;
 }
 /** Cuenta que se puede agregar al personal de una inspección (mismo nivel o menor). */

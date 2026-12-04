@@ -1,5 +1,6 @@
 /** Los catálogos de la hoja de inspección y la configuración: título, descripción e ícono (única fuente). */
 import {
+  Boxes,
   BriefcaseBusiness,
   Clock,
   Cpu,
@@ -13,6 +14,7 @@ import type { LucideIcon } from 'lucide-react';
 export const SECCIONES_CATALOGO = [
   'restauradores',
   'materiales',
+  'grupos',
   'tipos',
   'marcas',
   'tableros',
@@ -34,6 +36,11 @@ export const SECCION: Record<
     titulo: 'Materiales',
     descripcion: 'Código, nombre y unidad',
     icono: Package,
+  },
+  grupos: {
+    titulo: 'Grupos de materiales',
+    descripcion: 'Grupos para elegir materiales («Baterías», …)',
+    icono: Boxes,
   },
   tipos: {
     titulo: 'Tipos de restaurador',

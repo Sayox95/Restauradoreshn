@@ -6,6 +6,7 @@ import { zonaHoraria } from '../../plumbing/zona';
 import {
   cargoCatalogoEsquema,
   configuracionEsquema,
+  grupoMaterialEsquema,
   marcaCatalogoEsquema,
   materialCatalogoEsquema,
   restauradorEsquema,
@@ -43,6 +44,7 @@ for (const [cat, esquema] of [
   ['tipos', tipoCatalogoEsquema],
   ['marcas', marcaCatalogoEsquema],
   ['cargos', cargoCatalogoEsquema],
+  ['grupos', grupoMaterialEsquema],
 ] as const) {
   ruta('GET', `/api/v1/catalogos/${cat}`, G, async ctx =>
     r(ctx, listaCompleta(await listarCatalogo(ctx, cat))),

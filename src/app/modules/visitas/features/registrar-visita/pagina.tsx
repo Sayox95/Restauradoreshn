@@ -4,7 +4,13 @@
  * el teléfono y se envía sola al haber señal; el borrador se conserva aunque se cierre la app.
  */
 import { descargar } from '@common/utils/descargar';
-import { SECCIONES, avance, faltantes, visitaEsquema } from '@shared/visitas';
+import {
+  SECCIONES,
+  avance,
+  conBaterias,
+  faltantes,
+  visitaEsquema,
+} from '@shared/visitas';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -262,7 +268,8 @@ export function RegistrarVisita() {
       await borrarBorrador();
       const pdf = () =>
         generarFicha(
-          forma.data,
+          // Como lo guardará el servidor: la batería sale de los materiales.
+          conBaterias(forma.data),
           fotosVisita.map(x => ({
             base64: x.copia ?? '',
             observacion: x.observacion,

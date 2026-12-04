@@ -99,7 +99,27 @@ describe('registrar una visita', () => {
       'pot_cuchilla',
       'ater_pot_state',
     ]);
-    expect(falta({ cambio_baterias: 'SI' })).toEqual(['tipo_bateria']);
+    // Cambio de baterías: la batería y su cantidad se piden en la sección 4 (no en Materiales).
+    expect(falta({ cambio_baterias: 'SI' })).toEqual(['baterias']);
+    expect(
+      falta({
+        cambio_baterias: 'SI',
+        materiales: [
+          {
+            codigo: '70254',
+            desc: 'BATERIA DE 12 V 4.5 AH',
+            unidad: 'UN',
+            cant: null,
+            motivo: null,
+            bateria: true,
+          },
+        ],
+      }),
+    ).toEqual(['bateria.0.cant']);
+    // Una inspección de una versión anterior (en cola) trae solo el tipo: se acepta.
+    expect(falta({ cambio_baterias: 'SI', tipo_bateria: '12V/ 12AH' })).toEqual(
+      [],
+    );
     expect(falta({ has_modem1: 'SI', antena_modem1: 'EXTERNA' })).toEqual([
       'tipo_modem1',
       'serie_modem1',
@@ -526,6 +546,117 @@ describe('contrato de la API (lineamientos §8)', () => {
     expect(Array.isArray(mala.datos) && typeof mala.datos[0].message).toBe(
       'string',
     );
+  });
+});
+
+describe('cambio de baterías (la batería se anota una sola vez)', () => {
+  const bateria = (cant: number) => ({
+    codigo: '70073',
+    desc: 'BATERIAS DE 12 V, 12 AH',
+    unidad: 'UN',
+    cant,
+    motivo: null,
+    bateria: true,
+  });
+  const cable = {
+    codigo: '180005',
+    desc: 'CABLE UTP',
+    unidad: 'M',
+    cant: 3,
+    motivo: null,
+  };
+
+  it('la batería queda como material y de ella sale «Batería instalada»', async () => {
+    const tec = await t.crearUsuario('beto', 'tecnico');
+    const r = await registrar(tec.cookie, {
+      cambio_baterias: 'SI',
+      materiales: [bateria(2), cable],
+    });
+    expect(r.status).toBe(201);
+    const d = (
+      await t.pedir('GET', `/api/v1/visitas/${r.datos.visita.id}`, {
+        cookie: tec.cookie,
+      })
+    ).datos.datos;
+    expect(d.tipo_bateria).toBe('BATERIAS DE 12 V, 12 AH');
+    expect(d.materiales).toMatchObject([
+      { desc: 'BATERIAS DE 12 V, 12 AH', cant: 2, bateria: true },
+      { desc: 'CABLE UTP' },
+    ]);
+  });
+
+  it('con «NO» no quedan baterías en los materiales', async () => {
+    const tec = await t.crearUsuario('beto', 'tecnico');
+    const r = await registrar(tec.cookie, {
+      cambio_baterias: 'NO',
+      materiales: [bateria(2), cable],
+    });
+    const d = (
+      await t.pedir('GET', `/api/v1/visitas/${r.datos.visita.id}`, {
+        cookie: tec.cookie,
+      })
+    ).datos.datos;
+    expect(d.tipo_bateria).toBeNull();
+    expect(d.materiales.map((m: { desc: string }) => m.desc)).toEqual([
+      'CABLE UTP',
+    ]);
+  });
+
+  it('las baterías del formulario son los materiales del grupo «Baterías» (por su código)', async () => {
+    const admin = await t.crearUsuario('ana', 'admin');
+    await t.DB.prepare(
+      "INSERT INTO materiales (codigo, nombre, unidad, activo, grupo_id) VALUES ('70073', 'BATERIAS DE 12 V, 12 AH', 'UN', 1, (SELECT id FROM grupos_material WHERE codigo = 'baterias')), ('180005', 'CABLE UTP', 'M', 1, NULL)",
+    ).run();
+    const cat = (
+      await t.pedir('GET', '/api/v1/catalogos/visita', { cookie: admin.cookie })
+    ).datos;
+    expect(
+      cat.materiales.map((m: { nombre: string; grupo: string | null }) => [
+        m.nombre,
+        m.grupo,
+      ]),
+    ).toEqual([
+      ['BATERIAS DE 12 V, 12 AH', 'baterias'],
+      ['CABLE UTP', null],
+    ]);
+    // Grupos: el código sale del nombre y no cambia; «Baterías» se puede renombrar, no desactivar.
+    const red = await t.pedir('POST', '/api/v1/catalogos/grupos', {
+      cookie: admin.cookie,
+      cuerpo: { nombre: 'Red y datos' },
+    });
+    expect(red.datos).toMatchObject({
+      codigo: 'red_y_datos',
+      nombre: 'Red y datos',
+    });
+    const grupos = (
+      await t.pedir('GET', '/api/v1/catalogos/grupos', { cookie: admin.cookie })
+    ).datos.data;
+    const bat = grupos.find((g: { codigo: string }) => g.codigo === 'baterias');
+    expect(
+      (
+        await t.pedir('PATCH', `/api/v1/catalogos/grupos/${bat.id}`, {
+          cookie: admin.cookie,
+          cuerpo: { nombre: 'Baterías', activo: false },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await t.pedir('PATCH', `/api/v1/catalogos/grupos/${bat.id}`, {
+          cookie: admin.cookie,
+          cuerpo: { nombre: 'Baterías de control' },
+        })
+      ).datos,
+    ).toMatchObject({ codigo: 'baterias', nombre: 'Baterías de control' });
+    // El material muestra el nombre de su grupo en la administración.
+    const mats = (
+      await t.pedir('GET', '/api/v1/catalogos/materiales', {
+        cookie: admin.cookie,
+      })
+    ).datos.data;
+    expect(
+      mats.find((m: { codigo: string }) => m.codigo === '70073').grupo,
+    ).toBe('Baterías de control');
   });
 });
 

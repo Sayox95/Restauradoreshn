@@ -43,6 +43,10 @@ describe('migraciones', () => {
     await t.DB.exec('ALTER TABLE registros ADD COLUMN created_at TEXT;');
     for (let i = (await columnas())!.n; i < 100; i++)
       await t.DB.exec(`ALTER TABLE registros ADD COLUMN extra_${i} TEXT;`);
+    // Materiales del catálogo de allá: las baterías pasan al grupo «Baterías» (0019).
+    await t.DB.exec(
+      "INSERT INTO materiales (codigo, nombre, unidad) VALUES ('70254', 'BATERIA DE 12 V 4.5 AH', 'UN'), ('80034', 'FAJILLAS PLASTICAS 12', 'UN');",
+    );
     // Una visita guardada por la versión anterior (sin usuario).
     await t.DB.prepare(
       "INSERT INTO registros (visita_num, fecha_visita, has_modem1, created_at) VALUES ('HV-ANTERIOR', '2026-10-01', 1, '2026-10-01 20:14:38')",
@@ -79,9 +83,20 @@ describe('migraciones', () => {
       '0016_roles_propios.sql',
       '0017_quitar_columnas_sin_uso.sql',
       '0018_fecha_registro_anterior.sql',
+      '0019_grupos_material.sql',
     ]);
     // 0017 quita las 6 columnas sin uso del formulario anterior y 0018 la de la fecha anterior.
     expect((await columnas())!.n).toBe(93);
+    expect(
+      (
+        await t.DB.prepare(
+          'SELECT m.codigo, g.codigo AS grupo FROM materiales m LEFT JOIN grupos_material g ON g.id = m.grupo_id ORDER BY m.codigo',
+        ).all()
+      ).results,
+    ).toEqual([
+      { codigo: '70254', grupo: 'baterias' },
+      { codigo: '80034', grupo: null },
+    ]);
     // La visita anterior queda «registrada» y la ve quien puede consultar todas.
     const lista = (
       await t.pedir('GET', '/api/v1/visitas', { cookie: sup.cookie })

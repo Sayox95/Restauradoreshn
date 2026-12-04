@@ -3,6 +3,7 @@ import { type UseFormReturn, useFieldArray } from 'react-hook-form';
 import type { ZodTypeAny } from 'zod';
 import {
   cargoCatalogoEsquema,
+  grupoMaterialEsquema,
   configuracionEsquema,
   tableroFormEsquema,
   marcaCatalogoEsquema,
@@ -52,7 +53,8 @@ import { urlCatalogos } from '../../urls';
 interface DefCampo {
   clave: string;
   etiqueta: string;
-  tipo?: 'numero' | 'lista';
+  /** `grupo`: se elige de Grupos de materiales (el valor es su id). */
+  tipo?: 'numero' | 'lista' | 'grupo';
   opciones?: readonly string[];
   obligatorio?: boolean;
 }
@@ -95,6 +97,7 @@ const DEFINICIONES: Record<
       { clave: 'nombre', etiqueta: 'Nombre', obligatorio: true },
       { clave: 'unidad', etiqueta: 'Unidad' },
       { clave: 'stock', etiqueta: 'Stock', tipo: 'numero' },
+      { clave: 'grupo_id', etiqueta: 'Grupo', tipo: 'grupo' },
     ],
     principal: r => String(r.nombre ?? ''),
     detalle: r =>
@@ -102,6 +105,7 @@ const DEFINICIONES: Record<
         r.codigo,
         r.unidad,
         r.stock !== null && r.stock !== undefined ? `Stock ${r.stock}` : '',
+        r.grupo ? String(r.grupo) : '',
       ]
         .filter(Boolean)
         .join(' · '),
@@ -130,6 +134,13 @@ const DEFINICIONES: Record<
     principal: r => `${r.marca} ${r.modelo ?? ''}`.trim(),
     detalle: r => [r.elemento, r.tipo_control].filter(Boolean).join(' · '),
   },
+  grupos: {
+    campos: [
+      { clave: 'nombre', etiqueta: 'Nombre del grupo', obligatorio: true },
+    ],
+    principal: r => String(r.nombre ?? ''),
+    detalle: r => `Código: ${r.codigo}`,
+  },
   cargos: {
     campos: [
       { clave: 'nombre', etiqueta: 'Nombre del cargo', obligatorio: true },
@@ -148,6 +159,7 @@ const ESQUEMAS: Record<TipoCatalogo, ZodTypeAny> = {
   tipos: tipoCatalogoEsquema,
   marcas: marcaCatalogoEsquema,
   cargos: cargoCatalogoEsquema,
+  grupos: grupoMaterialEsquema,
 };
 
 function FormItem({
@@ -177,6 +189,8 @@ function FormItem({
   const avisar = useAvisos();
   const intento = useClaveIntento();
   const valorActual = (clave: string) => String(form.watch(clave) ?? '');
+  // Grupos para el campo «Grupo» del material.
+  const grupos = useCatalogo('grupos');
   const guardar = form.handleSubmit(async datos => {
     setError(null);
     try {
@@ -218,39 +232,68 @@ function FormItem({
       }
     >
       <div className="space-y-4">
-        {def.campos.map(c => (
-          <div key={c.clave}>
-            <label className="etiqueta" htmlFor={`cat-${c.clave}`}>
-              {c.etiqueta}
-              {c.obligatorio && <span className="text-rose-600"> *</span>}
-            </label>
-            {c.tipo === 'lista' ? (
-              <select
-                id={`cat-${c.clave}`}
-                className="campo"
-                {...form.register(c.clave)}
-              >
-                <option value="">— Elegir —</option>
-                {[
-                  ...new Set([
-                    ...(c.opciones ?? []),
-                    ...(valorActual(c.clave) ? [valorActual(c.clave)] : []),
-                  ]),
-                ].map(o => (
-                  <option key={o}>{o}</option>
-                ))}
-              </select>
-            ) : (
-              <input
-                id={`cat-${c.clave}`}
-                className="campo"
-                inputMode={c.tipo === 'numero' ? 'decimal' : undefined}
-                {...form.register(c.clave)}
-              />
-            )}
-            <ErrorCampo form={form} nombre={c.clave} />
-          </div>
-        ))}
+        {def.campos.map(c =>
+          c.tipo === 'grupo' ? (
+            <div key={c.clave}>
+              <label className="etiqueta" htmlFor={`cat-${c.clave}`}>
+                {c.etiqueta}
+              </label>
+              {/* Se dibuja con los grupos ya cargados: así toma el grupo que tiene el material. */}
+              {grupos.isPending ? (
+                <div className="campo animate-pulse bg-slate-100" />
+              ) : (
+                <select
+                  id={`cat-${c.clave}`}
+                  className="campo"
+                  {...form.register(c.clave)}
+                >
+                  <option value="">— Sin grupo —</option>
+                  {(grupos.data ?? [])
+                    .filter(
+                      g => g.activo || String(g.id) === valorActual(c.clave),
+                    )
+                    .map(g => (
+                      <option key={g.id} value={g.id}>
+                        {g.nombre}
+                      </option>
+                    ))}
+                </select>
+              )}
+            </div>
+          ) : (
+            <div key={c.clave}>
+              <label className="etiqueta" htmlFor={`cat-${c.clave}`}>
+                {c.etiqueta}
+                {c.obligatorio && <span className="text-rose-600"> *</span>}
+              </label>
+              {c.tipo === 'lista' ? (
+                <select
+                  id={`cat-${c.clave}`}
+                  className="campo"
+                  {...form.register(c.clave)}
+                >
+                  <option value="">— Elegir —</option>
+                  {[
+                    ...new Set([
+                      ...(c.opciones ?? []),
+                      ...(valorActual(c.clave) ? [valorActual(c.clave)] : []),
+                    ]),
+                  ].map(o => (
+                    <option key={o}>{o}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id={`cat-${c.clave}`}
+                  className="campo"
+                  inputMode={c.tipo === 'numero' ? 'decimal' : undefined}
+                  {...form.register(c.clave)}
+                />
+              )}
+              <ErrorCampo form={form} nombre={c.clave} />
+            </div>
+          ),
+        )}
         <label className="flex min-h-[44px] items-center gap-3">
           <input
             type="checkbox"
@@ -291,9 +334,11 @@ function Catalogo({ tipo }: { tipo: TipoCatalogo }) {
       // Sin la ayuda entre paréntesis del formulario (p. ej. «Latitud (Honduras: 12 a 17)»).
       titulo: c.etiqueta.replace(/\s*\(.*\)$/, ''),
       celda: (r: Fila) =>
-        r[c.clave] === null || r[c.clave] === undefined || r[c.clave] === ''
-          ? '—'
-          : String(r[c.clave]),
+        c.tipo === 'grupo'
+          ? String(r.grupo ?? '—')
+          : r[c.clave] === null || r[c.clave] === undefined || r[c.clave] === ''
+            ? '—'
+            : String(r[c.clave]),
       clase: c.tipo === 'numero' ? 'whitespace-nowrap text-right' : undefined,
     })),
     {

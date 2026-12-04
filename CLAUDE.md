@@ -86,6 +86,15 @@ Se revisan con TI al migrar al marco de TI.
   estado propio (borrador, validación por sección, sin señal) y valida con las mismas reglas compartidas
   que el servidor (`requisitosVisita`). Los demás formularios sí usan react-hook-form.
 
+## Cambio de baterías y grupos de materiales
+
+- Con «Cambio de baterías = SI» la sección 4 pide la batería (materiales del grupo de código `baterias`),
+  su cantidad (vacía, la escribe el técnico) y su motivo; queda como material de la inspección
+  (`bateria: true`) y Materiales la muestra resaltada al llegar. `tipo_bateria` se deriva de esas
+  baterías (`conBaterias`, lo usan app y servidor); las inspecciones o colas anteriores conservan el suyo.
+- `grupos_material` es catálogo con `codigo` (sale del nombre, no cambia). Hoy solo existe «Baterías»
+  (no se desactiva); el área definirá los demás grupos.
+
 ## Edición de inspecciones
 
 - Permiso `visitas_editar` (solo Administrador). Pantalla aparte (`/visitas/:id/editar`), con conexión:

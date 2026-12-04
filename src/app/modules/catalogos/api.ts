@@ -3,6 +3,7 @@ import type {
   CampoTablero,
   Cargo,
   CatalogosVisita,
+  GrupoMaterial,
   Pagina,
   Marca,
   Material,
@@ -21,6 +22,7 @@ export interface Catalogos {
   tipos: TipoRestaurador;
   marcas: Marca;
   cargos: Cargo;
+  grupos: GrupoMaterial;
 }
 export type TipoCatalogo = keyof Catalogos;
 

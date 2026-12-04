@@ -21,6 +21,10 @@ export interface MaterialB {
   unidad: string;
   cant: string;
   motivo: string;
+  /** Batería de «Cambio de baterías» (se elige en la sección 4; en Materiales solo se muestra). */
+  bateria?: boolean;
+  /** Recién agregada en «Cambio de baterías»: Materiales la resalta una vez al llegar (no se envía). */
+  nueva?: boolean;
 }
 /** Persona de la inspección: siempre una cuenta de la app (el técnico #1 es quien inspecciona). */
 export interface PersonaB {
@@ -119,6 +123,7 @@ export function aEntrada(b: Borrador, numFotos: number): VisitaEntrada {
       unidad: m.unidad,
       cant: m.cant,
       motivo: (m.motivo || null) as never,
+      ...(m.bateria ? { bateria: true } : {}),
     })),
     personal: personal.map(p => ({
       usuario_id: p.usuario_id,
@@ -208,6 +213,7 @@ export function borradorDeVisita(v: Visita): Borrador {
       unidad: m.unidad ?? '',
       cant: m.cant === null || m.cant === undefined ? '' : String(m.cant),
       motivo: m.motivo ?? '',
+      ...(m.bateria ? { bateria: true } : {}),
     })),
     personal: (v.personal ?? []).map(p => ({
       usuario_id: p.usuario_id ?? null,

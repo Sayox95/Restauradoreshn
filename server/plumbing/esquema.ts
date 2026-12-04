@@ -177,6 +177,13 @@ export const FECHA_REGISTRO_ANTERIOR = [
   `ALTER TABLE registros DROP COLUMN created_at`,
 ];
 
+export const GRUPOS_MATERIAL = [
+  `CREATE TABLE IF NOT EXISTS grupos_material ( id INTEGER PRIMARY KEY AUTOINCREMENT, codigo TEXT NOT NULL UNIQUE, nombre TEXT NOT NULL, activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)), actualizado_en TEXT )`,
+  `INSERT OR IGNORE INTO grupos_material (codigo, nombre) VALUES ('baterias', 'Baterías')`,
+  `ALTER TABLE materiales ADD COLUMN grupo_id INTEGER REFERENCES grupos_material(id)`,
+  `UPDATE materiales SET grupo_id = (SELECT id FROM grupos_material WHERE codigo = 'baterias') WHERE upper(nombre) LIKE 'BATER%'`,
+];
+
 const existeTabla = (tabla: string) => async (env: Env) =>
   !!(await env.DB.prepare(
     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -304,6 +311,11 @@ export const CAMBIOS: Cambio[] = [
     // Solo las bases del sistema anterior tienen created_at.
     yaAplicado: async env =>
       !(await existeColumna('registros', 'created_at')(env)),
+  },
+  {
+    migracion: '0019_grupos_material.sql',
+    sentencias: GRUPOS_MATERIAL,
+    yaAplicado: existeColumna('materiales', 'grupo_id'),
   },
 ];
 

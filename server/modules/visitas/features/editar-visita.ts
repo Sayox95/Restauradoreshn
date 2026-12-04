@@ -5,7 +5,11 @@ import {
   seccionesConCambios,
 } from '../../../../shared/edicion';
 import type { EdicionVisita } from '../../../../shared/tipos';
-import { type Visita, faltantes } from '../../../../shared/visitas';
+import {
+  type Visita,
+  conBaterias,
+  faltantes,
+} from '../../../../shared/visitas';
 import { type Ctx, detallarAviso } from '../../../plumbing/contexto';
 import { eventoDe } from '../../../plumbing/eventos';
 import { ApiError } from '../../../plumbing/http';
@@ -38,13 +42,13 @@ export async function editarVisita(ctx: Ctx, id: number, e: Edicion) {
   const actual = await detalleVisita(ctx, id);
   if (e.version !== actual.version) throw otroUsuarioActualizo();
 
-  const despues: Visita = {
+  const despues: Visita = conBaterias({
     ...e.datos,
     visita_num: actual.datos.visita_num,
     num_fotos: actual.datos.num_fotos,
     firma_img: actual.datos.firma_img,
     capturado_en: actual.datos.capturado_en,
-  };
+  });
   const obsAntes: ObservacionesFotos = Object.fromEntries(
     actual.fotos.map(f => [f.orden, f.observacion]),
   );

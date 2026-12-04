@@ -1,5 +1,6 @@
 import {
   type Visita,
+  conBaterias,
   faltantes,
   requisitosVisita,
   resumenMateriales,
@@ -74,7 +75,9 @@ export function rechazarIncompleta(
     );
 }
 
-export async function registrarVisita(ctx: Ctx, v: Visita) {
+export async function registrarVisita(ctx: Ctx, recibida: Visita) {
+  // Cambio de baterías: la batería queda como material y de ella sale «Batería instalada».
+  const v = conBaterias(recibida);
   rechazarIncompleta(faltantes(await requisitosServidor(ctx, v), true));
 
   const db = ctx.env.DB;

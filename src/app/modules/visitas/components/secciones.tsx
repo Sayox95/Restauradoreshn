@@ -10,7 +10,6 @@ import {
   SI_NO,
   TECNOLOGIAS_MODEM,
   TIPOS_ANTENA,
-  TIPOS_BATERIA,
   TIPOS_CUCHILLA,
   TIPOS_MODEM,
   TIPOS_VISITA,
@@ -19,7 +18,7 @@ import type { CatalogosVisita, Restaurador } from '@shared/tipos';
 import { esCooper, esMonofasico } from '@shared/visitas';
 import { Plus, Search, X } from 'lucide-react';
 import { Avatar } from '@components/avatar';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Bloque,
   Campo,
@@ -693,23 +692,22 @@ export function Tablero({ b, set, faltan, cat }: PropsSeccion) {
             id="cambio_baterias"
             valor={b.cambio_baterias}
             opciones={SI_NO}
-            onCambio={v => set({ cambio_baterias: v })}
+            onCambio={v =>
+              set({
+                cambio_baterias: v,
+                // Con «SI» aparece la primera batería para elegir; con «NO» se quitan de los materiales.
+                materiales:
+                  v === 'SI'
+                    ? b.materiales.some(m => m.bateria) || b.tipo_bateria
+                      ? b.materiales
+                      : [...b.materiales, filaBateria()]
+                    : b.materiales.filter(m => !m.bateria),
+              })
+            }
           />
         </Campo>
         {b.cambio_baterias === 'SI' && (
-          <Campo
-            id="tipo_bateria"
-            etiqueta="Tipo de batería instalada"
-            requerido
-            falta={faltan.has('tipo_bateria')}
-          >
-            <Lista
-              id="tipo_bateria"
-              valor={b.tipo_bateria}
-              opciones={TIPOS_BATERIA}
-              onCambio={v => set({ tipo_bateria: v })}
-            />
-          </Campo>
+          <Baterias b={b} set={set} faltan={faltan} cat={cat} />
         )}
       </Bloque>
       <Bloque titulo="Corrientes instantáneas (A)">
@@ -863,6 +861,132 @@ export function EstadoFisico({ b, set, faltan }: PropsSeccion) {
   );
 }
 
+/** Batería nueva (vacía): la elige el técnico con su cantidad; no se autocompleta. */
+const filaBateria = (): MaterialB => ({
+  eleccion: '',
+  codigo: '',
+  desc: '',
+  unidad: '',
+  cant: '',
+  motivo: '',
+  bateria: true,
+  nueva: true,
+});
+
+/**
+ * Baterías instaladas (Cambio de baterías = SI): se eligen de los materiales marcados «Es batería» con
+ * su cantidad. Quedan como materiales de la inspección: se anotan una sola vez.
+ */
+function Baterias({
+  b,
+  set,
+  faltan,
+  cat,
+}: Pick<PropsSeccion, 'b' | 'set' | 'faltan' | 'cat'>) {
+  // Las baterías son los materiales del grupo «Baterías» (código fijo: no cambia al renombrarlo).
+  const opciones = (cat?.materiales ?? []).filter(x => x.grupo === 'baterias');
+  const cambiar = (i: number, c: Partial<MaterialB>) =>
+    set({
+      materiales: b.materiales.map((m, j) => (j === i ? { ...m, ...c } : m)),
+    });
+  const filas = b.materiales.map((m, i) => ({ m, i })).filter(x => x.m.bateria);
+  return (
+    <div
+      data-campo="baterias"
+      className={`space-y-3 ${faltan.has('baterias') ? 'rounded-xl bg-rose-50 p-2 ring-1 ring-rose-300' : ''}`}
+    >
+      {/* Inspección anterior: la batería se anotó con la lista fija de antes. */}
+      {!filas.length && b.tipo_bateria && (
+        <p className="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-600">
+          Batería registrada: <strong>{b.tipo_bateria}</strong>
+        </p>
+      )}
+      {filas.map(({ m, i }, n) => (
+        <div key={i} className="tarjeta space-y-3 p-4">
+          <div className="flex items-center justify-between">
+            <p className="font-semibold text-slate-800">
+              {filas.length > 1 ? `Batería #${n + 1}` : 'Batería instalada'}
+            </p>
+            {filas.length > 1 && (
+              <button
+                type="button"
+                className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"
+                aria-label={`Quitar batería ${n + 1}`}
+                onClick={() =>
+                  set({ materiales: b.materiales.filter((_, j) => j !== i) })
+                }
+              >
+                <X className="h-5 w-5" />
+              </button>
+            )}
+          </div>
+          <Campo
+            id={`bateria.${i}.desc`}
+            etiqueta="Batería"
+            requerido
+            falta={faltan.has(`bateria.${i}.desc`)}
+          >
+            <select
+              id={`v-bateria.${i}.desc`}
+              className="campo"
+              value={m.codigo || ''}
+              onChange={e => {
+                const x = opciones.find(o => o.codigo === e.target.value);
+                cambiar(i, {
+                  eleccion: x?.codigo ?? '',
+                  codigo: x?.codigo ?? '',
+                  desc: x?.nombre ?? '',
+                  unidad: x?.unidad ?? '',
+                });
+              }}
+            >
+              <option value="">— Elegir —</option>
+              {/* Una batería ya anotada que se desactivó del catálogo se sigue mostrando. */}
+              {m.codigo && !opciones.some(o => o.codigo === m.codigo) && (
+                <option value={m.codigo}>{m.desc}</option>
+              )}
+              {opciones.map(o => (
+                <option key={o.id} value={o.codigo}>
+                  {o.nombre}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <Campo
+            id={`bateria.${i}.cant`}
+            etiqueta={`Cantidad${m.unidad ? ` (${m.unidad})` : ''}`}
+            requerido
+            falta={faltan.has(`bateria.${i}.cant`)}
+          >
+            <Texto
+              id={`bateria.${i}.cant`}
+              valor={m.cant}
+              numerico
+              onCambio={v => cambiar(i, { cant: v })}
+            />
+          </Campo>
+          <Campo id={`bateria.${i}.motivo`} etiqueta="Motivo">
+            <Lista
+              id={`bateria.${i}.motivo`}
+              valor={m.motivo}
+              opciones={MOTIVOS_MATERIAL}
+              onCambio={v => cambiar(i, { motivo: v })}
+            />
+          </Campo>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="btn-secundario w-full border-dashed"
+        onClick={() => set({ materiales: [...b.materiales, filaBateria()] })}
+      >
+        <Plus className="h-5 w-5" />{' '}
+        {filas.length ? 'Agregar otra batería' : 'Agregar batería'}
+      </button>
+    </div>
+  );
+}
+
 /** Lo elegido en «Material» (los borradores anteriores no guardaban la elección: se deduce). */
 const eleccionDe = (m: MaterialB) =>
   m.eleccion ?? (m.codigo || (m.desc ? 'OTRO' : ''));
@@ -874,109 +998,141 @@ export function Materiales({ b, set, faltan, cat }: PropsSeccion) {
     set({
       materiales: b.materiales.map((m, j) => (j === i ? { ...m, ...c } : m)),
     });
+  // Baterías recién agregadas en «Cambio de baterías»: al llegar aquí se resaltan una vez (ámbar que se
+  // desvanece) para que se note que ya están. Después se quita la marca para no repetirlo.
+  const [resaltadas] = useState(
+    () => new Set(b.materiales.flatMap((m, i) => (m.nueva ? [i] : []))),
+  );
+  useEffect(() => {
+    if (b.materiales.some(m => m.nueva))
+      set({ materiales: b.materiales.map(({ nueva: _n, ...m }) => m) });
+    // Solo al entrar a la sección.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <>
       <p className="mb-4 text-sm text-slate-600">
         Materiales reemplazados o utilizados en la inspección (opcional).
       </p>
-      {b.materiales.map((m, i) => (
-        <div key={i} className="tarjeta mb-4 space-y-3 p-4">
-          <div className="flex items-center justify-between">
-            <p className="font-semibold text-slate-800">Material #{i + 1}</p>
-            <button
-              type="button"
-              className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"
-              aria-label={`Quitar material ${i + 1}`}
-              onClick={() =>
-                set({ materiales: b.materiales.filter((_, j) => j !== i) })
-              }
-            >
-              <X className="h-5 w-5" />
-            </button>
+      {b.materiales.map((m, i) =>
+        m.bateria ? (
+          // Batería de «Cambio de baterías»: se ve aquí, pero se cambia en la sección 4.
+          <div
+            key={i}
+            className={`tarjeta mb-4 flex items-start gap-3 p-4 ${resaltadas.has(i) ? 'anim-resaltar' : ''}`}
+          >
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-slate-800">
+                {m.desc || 'Batería sin elegir'}
+              </p>
+              {m.motivo && <p className="text-xs text-slate-500">{m.motivo}</p>}
+            </div>
+            <span className="whitespace-nowrap font-semibold text-slate-800">
+              {`${m.cant || '—'} ${m.unidad || ''}`.trim()}
+            </span>
           </div>
-          {/* Como el personal: se elige del catálogo y, si no está, «Otro» permite escribirlo. */}
-          <Campo
-            id={otro(m) ? `material.${i}.eleccion` : `material.${i}.desc`}
-            etiqueta="Material"
-            requerido
-            falta={!otro(m) && faltan.has(`material.${i}.desc`)}
-          >
-            <select
-              id={`v-${otro(m) ? `material.${i}.eleccion` : `material.${i}.desc`}`}
-              className="campo"
-              value={eleccionDe(m)}
-              onChange={e => {
-                const v = e.target.value;
-                const mat = cat?.materiales.find(x => x.codigo === v);
-                cambiar(
-                  i,
-                  mat
-                    ? {
-                        eleccion: v,
-                        codigo: mat.codigo,
-                        desc: mat.nombre,
-                        unidad: mat.unidad ?? '',
-                      }
-                    : { eleccion: v, codigo: '', desc: '', unidad: '' },
-                );
-              }}
-            >
-              <option value="">— Elegir —</option>
-              {cat?.materiales.map(x => (
-                <option key={x.id} value={x.codigo}>
-                  {x.codigo} · {x.nombre}
-                </option>
-              ))}
-              <option value="OTRO">Otro (escribir el material)</option>
-            </select>
-          </Campo>
-          {otro(m) && (
-            <>
-              <Campo
-                id={`material.${i}.desc`}
-                etiqueta="Descripción"
-                requerido
-                falta={faltan.has(`material.${i}.desc`)}
+        ) : (
+          <div key={i} className="tarjeta mb-4 space-y-3 p-4">
+            <div className="flex items-center justify-between">
+              <p className="font-semibold text-slate-800">
+                Material #
+                {b.materiales.slice(0, i + 1).filter(x => !x.bateria).length}
+              </p>
+              <button
+                type="button"
+                className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"
+                aria-label={`Quitar material ${i + 1}`}
+                onClick={() =>
+                  set({ materiales: b.materiales.filter((_, j) => j !== i) })
+                }
               >
-                <Texto
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {/* Como el personal: se elige del catálogo y, si no está, «Otro» permite escribirlo. */}
+            <Campo
+              id={otro(m) ? `material.${i}.eleccion` : `material.${i}.desc`}
+              etiqueta="Material"
+              requerido
+              falta={!otro(m) && faltan.has(`material.${i}.desc`)}
+            >
+              <select
+                id={`v-${otro(m) ? `material.${i}.eleccion` : `material.${i}.desc`}`}
+                className="campo"
+                value={eleccionDe(m)}
+                onChange={e => {
+                  const v = e.target.value;
+                  const mat = cat?.materiales.find(x => x.codigo === v);
+                  cambiar(
+                    i,
+                    mat
+                      ? {
+                          eleccion: v,
+                          codigo: mat.codigo,
+                          desc: mat.nombre,
+                          unidad: mat.unidad ?? '',
+                        }
+                      : { eleccion: v, codigo: '', desc: '', unidad: '' },
+                  );
+                }}
+              >
+                <option value="">— Elegir —</option>
+                {cat?.materiales.map(x => (
+                  <option key={x.id} value={x.codigo}>
+                    {x.codigo} · {x.nombre}
+                  </option>
+                ))}
+                <option value="OTRO">Otro (escribir el material)</option>
+              </select>
+            </Campo>
+            {otro(m) && (
+              <>
+                <Campo
                   id={`material.${i}.desc`}
-                  valor={m.desc}
-                  onCambio={v => cambiar(i, { desc: v })}
-                />
-              </Campo>
-              <Campo id={`material.${i}.unidad`} etiqueta="Unidad">
-                <Texto
-                  id={`material.${i}.unidad`}
-                  valor={m.unidad}
-                  placeholder="UN"
-                  onCambio={v => cambiar(i, { unidad: v.toUpperCase() })}
-                />
-              </Campo>
-            </>
-          )}
-          <Campo
-            id={`material.${i}.cant`}
-            etiqueta={`Cantidad${m.unidad ? ` (${m.unidad})` : ''}`}
-            requerido
-            falta={faltan.has(`material.${i}.cant`)}
-          >
-            <Texto
+                  etiqueta="Descripción"
+                  requerido
+                  falta={faltan.has(`material.${i}.desc`)}
+                >
+                  <Texto
+                    id={`material.${i}.desc`}
+                    valor={m.desc}
+                    onCambio={v => cambiar(i, { desc: v })}
+                  />
+                </Campo>
+                <Campo id={`material.${i}.unidad`} etiqueta="Unidad">
+                  <Texto
+                    id={`material.${i}.unidad`}
+                    valor={m.unidad}
+                    placeholder="UN"
+                    onCambio={v => cambiar(i, { unidad: v.toUpperCase() })}
+                  />
+                </Campo>
+              </>
+            )}
+            <Campo
               id={`material.${i}.cant`}
-              valor={m.cant}
-              numerico
-              onCambio={v => cambiar(i, { cant: v })}
-            />
-          </Campo>
-          <Campo id={`material.${i}.motivo`} etiqueta="Motivo">
-            <Lista
-              id={`material.${i}.motivo`}
-              valor={m.motivo}
-              opciones={MOTIVOS_MATERIAL}
-              onCambio={v => cambiar(i, { motivo: v })}
-            />
-          </Campo>
-        </div>
-      ))}
+              etiqueta={`Cantidad${m.unidad ? ` (${m.unidad})` : ''}`}
+              requerido
+              falta={faltan.has(`material.${i}.cant`)}
+            >
+              <Texto
+                id={`material.${i}.cant`}
+                valor={m.cant}
+                numerico
+                onCambio={v => cambiar(i, { cant: v })}
+              />
+            </Campo>
+            <Campo id={`material.${i}.motivo`} etiqueta="Motivo">
+              <Lista
+                id={`material.${i}.motivo`}
+                valor={m.motivo}
+                opciones={MOTIVOS_MATERIAL}
+                onCambio={v => cambiar(i, { motivo: v })}
+              />
+            </Campo>
+          </div>
+        ),
+      )}
       <button
         type="button"
         className="btn-secundario mb-4 w-full border-dashed"

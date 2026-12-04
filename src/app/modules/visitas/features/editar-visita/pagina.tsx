@@ -18,6 +18,7 @@ import type { FotoVisita, VisitaDetalle } from '@shared/tipos';
 import {
   SECCIONES,
   type Visita,
+  conBaterias,
   faltantes,
   visitaEsquema,
 } from '@shared/visitas';
@@ -126,7 +127,11 @@ function Editor({ d }: { d: VisitaDetalle }) {
   const [faltan, setFaltan] = useState<Set<string>>(new Set());
   const [confirmando, setConfirmando] = useState(false);
 
-  const actual = useMemo(() => aVisita(aEntrada(b, numFotos)), [b, numFotos]);
+  // Como lo guardará el servidor (la batería instalada sale de los materiales).
+  const actual = useMemo(
+    () => conBaterias(aVisita(aEntrada(b, numFotos))),
+    [b, numFotos],
+  );
   const cambios = useMemo(
     () => cambiosVisita(d.datos, actual, obsOriginal, obs),
     [d.datos, actual, obsOriginal, obs],

@@ -249,6 +249,17 @@ export const materialCatalogoEsquema = z.object({
   nombre: obligatorio('el nombre', 200),
   unidad: textoOpcional(20),
   stock: numeroOpcional(0, 1e9),
+  /** Grupo del material (catálogo de grupos); vacío = sin grupo. */
+  grupo_id: z.preprocess(
+    v => (v === '' || v === undefined ? null : Number(v)),
+    z.number().int().positive().nullable(),
+  ),
+  activo,
+});
+
+/** Grupo de materiales: el código sale del nombre al crearlo y no cambia. */
+export const grupoMaterialEsquema = z.object({
+  nombre: obligatorio('el nombre', 60),
   activo,
 });
 

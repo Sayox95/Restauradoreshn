@@ -11,6 +11,7 @@ import { sqlTienePermiso } from '../../../plumbing/sesion';
 const NIVEL_SQL = `CASE u.rol ${ROLES_SISTEMA.map(r => `WHEN '${r.perfil}' THEN ${r.nivel}`).join(' ')} ELSE 0 END`;
 import type {
   cargoCatalogoEsquema,
+  grupoMaterialEsquema,
   marcaCatalogoEsquema,
   materialCatalogoEsquema,
   restauradorEsquema,
@@ -39,6 +40,10 @@ interface Definicion {
   orden: string;
   /** Columnas que no pueden repetirse entre registros activos. */
   unico?: string[];
+  /** Columnas calculadas que se agregan al listar (p. ej. el nombre de un grupo). */
+  extra?: string;
+  /** Código que se le asigna al crearlo (catálogos con código, lineamientos §10); no cambia después. */
+  codigoNuevo?: (valores: Record<string, unknown>) => string;
 }
 
 export const CATALOGOS = {
@@ -64,7 +69,9 @@ export const CATALOGOS = {
   },
   materiales: {
     tabla: 'materiales',
-    columnas: ['codigo', 'nombre', 'unidad', 'stock'],
+    columnas: ['codigo', 'nombre', 'unidad', 'stock', 'grupo_id'],
+    extra:
+      '(SELECT g.nombre FROM grupos_material g WHERE g.id = materiales.grupo_id) AS grupo',
     activoSql: 'COALESCE(activo, 1)',
     activoColumna: 'activo',
     activoValor: a => (a ? 1 : 0),
@@ -89,6 +96,25 @@ export const CATALOGOS = {
     activoValor: a => (a ? 1 : 0),
     orden: 'elemento, marca, modelo',
   },
+  grupos: {
+    tabla: 'grupos_material',
+    columnas: ['nombre'],
+    extra: 'codigo',
+    activoSql: 'activo',
+    activoColumna: 'activo',
+    activoValor: a => (a ? 1 : 0),
+    actualizado: 'actualizado_en',
+    orden: 'nombre',
+    unico: ['nombre'],
+    codigoNuevo: v =>
+      String(v.nombre ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 40) || 'grupo',
+  },
   cargos: {
     tabla: 'cargos',
     columnas: ['nombre'],
@@ -107,7 +133,8 @@ type Entrada =
   | z.output<typeof materialCatalogoEsquema>
   | z.output<typeof tipoCatalogoEsquema>
   | z.output<typeof marcaCatalogoEsquema>
-  | z.output<typeof cargoCatalogoEsquema>;
+  | z.output<typeof cargoCatalogoEsquema>
+  | z.output<typeof grupoMaterialEsquema>;
 
 const fila = (r: Record<string, unknown>) => ({ ...r, activo: !!r.activo });
 
@@ -115,14 +142,14 @@ const fila = (r: Record<string, unknown>) => ({ ...r, activo: !!r.activo });
 export async function listarCatalogo(ctx: Ctx, cat: Catalogo) {
   const d: Definicion = CATALOGOS[cat];
   const { results } = await ctx.env.DB.prepare(
-    `SELECT id, ${d.columnas.join(', ')}, ${d.activoSql} AS activo FROM ${d.tabla} ORDER BY ${d.orden}`,
+    `SELECT id, ${d.columnas.join(', ')}${d.extra ? `, ${d.extra}` : ''}, ${d.activoSql} AS activo FROM ${d.tabla} ORDER BY ${d.orden}`,
   ).all<Record<string, unknown>>();
   return results.map(fila);
 }
 
 async function cargar(ctx: Ctx, d: Definicion, id: number) {
   const r = await ctx.env.DB.prepare(
-    `SELECT id, ${d.columnas.join(', ')}, ${d.activoSql} AS activo FROM ${d.tabla} WHERE id = ?`,
+    `SELECT id, ${d.columnas.join(', ')}${d.extra ? `, ${d.extra}` : ''}, ${d.activoSql} AS activo FROM ${d.tabla} WHERE id = ?`,
   )
     .bind(id)
     .first<Record<string, unknown>>();
@@ -167,12 +194,39 @@ export async function guardarCatalogo(
     ...(d.actualizado ? [ctx.ahora] : []),
   ];
 
+  // «Baterías» alimenta «Cambio de baterías»: se puede renombrar, no desactivar.
+  if (cat === 'grupos' && id !== null && !activo) {
+    const g = await db
+      .prepare('SELECT codigo FROM grupos_material WHERE id = ?')
+      .bind(id)
+      .first<{ codigo: string }>();
+    if (g?.codigo === 'baterias')
+      throw new ApiError(
+        422,
+        'Este grupo se usa en «Cambio de baterías»: no se desactiva.',
+      );
+  }
+
   if (id === null) {
+    // Código desde el nombre, único (sufijo _2, _3… si ya existe); no cambia al renombrar.
+    let codigo: string | null = null;
+    if (d.codigoNuevo) {
+      const base = d.codigoNuevo(valores);
+      codigo = base;
+      for (let n = 2; ; n++) {
+        const usado = await db
+          .prepare(`SELECT 1 FROM ${d.tabla} WHERE codigo = ?`)
+          .bind(codigo)
+          .first();
+        if (!usado) break;
+        codigo = `${base}_${n}`;
+      }
+    }
     const r = await db
       .prepare(
-        `INSERT INTO ${d.tabla} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(',')}) RETURNING id`,
+        `INSERT INTO ${d.tabla} (${[...cols, ...(codigo ? ['codigo'] : [])].join(', ')}) VALUES (${[...cols, ...(codigo ? ['codigo'] : [])].map(() => '?').join(',')}) RETURNING id`,
       )
-      .bind(...binds)
+      .bind(...binds, ...(codigo ? [codigo] : []))
       .first<{ id: number }>();
     const nuevo = r!.id;
     await sentenciaAuditoria(
@@ -299,7 +353,8 @@ export async function catalogosVisita(ctx: Ctx): Promise<CatalogosVisita> {
        WHERE ${CATALOGOS.restauradores.activoSql} = 1 ORDER BY circuito, energis`,
     ),
     db.prepare(
-      'SELECT id, codigo, nombre, unidad, stock, 1 AS activo FROM materiales WHERE COALESCE(activo, 1) = 1 ORDER BY nombre',
+      `SELECT id, codigo, nombre, unidad, stock, (SELECT g.codigo FROM grupos_material g WHERE g.id = materiales.grupo_id AND g.activo = 1) AS grupo,
+         1 AS activo FROM materiales WHERE COALESCE(activo, 1) = 1 ORDER BY nombre`,
     ),
     // Personal de la inspección: cuentas activas que registran inspecciones, de perfil del mismo nivel o menor.
     db

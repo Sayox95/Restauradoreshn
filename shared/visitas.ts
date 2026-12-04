@@ -19,7 +19,6 @@ import {
   SI_NO,
   TECNOLOGIAS_MODEM,
   TIPOS_ANTENA,
-  TIPOS_BATERIA,
   TIPOS_CUCHILLA,
   TIPOS_MODEM,
   TIPOS_VISITA,
@@ -82,6 +81,11 @@ export const materialEsquema = z.object({
   unidad: texto(20),
   cant: numero(0, 1e6),
   motivo: opcion(MOTIVOS_MATERIAL),
+  /** Batería instalada en «Cambio de baterías»: se anota allí y aquí solo se muestra. */
+  bateria: z
+    .boolean()
+    .optional()
+    .transform(v => !!v),
 });
 /** Persona de la inspección: una cuenta de la app (usuario_id) con su nombre y cargo al momento. */
 export const personaEsquema = z.object({
@@ -158,7 +162,8 @@ export const visitaEsquema = z.object({
   medicion_cargador: numero(0, 1000),
   battery_test: opcion(OK_NOK),
   cambio_baterias: opcion(SI_NO),
-  tipo_bateria: opcion(TIPOS_BATERIA),
+  /** Batería instalada: se deriva de las baterías de `materiales` (antes, una lista fija). */
+  tipo_bateria: texto(200),
   // Corrientes
   corr_ia: numero(0, 100000),
   corr_ib: numero(0, 100000),
@@ -390,11 +395,14 @@ export function requisitosVisita(v: Visita, c: ContextoReglas): Requisito[] {
   campo(S['Tablero y mediciones'], 'medicion_cargador', 'Medición cargador');
   campo(S['Tablero y mediciones'], 'battery_test', 'Battery test');
   campo(S['Tablero y mediciones'], 'cambio_baterias', 'Cambio de baterías');
+  // La batería se elige con su cantidad en esta sección y queda como material (una sola vez). Una
+  // inspección anterior (o de una versión anterior de la app, en cola) trae solo `tipo_bateria`.
   if (v.cambio_baterias === 'SI')
-    campo(
+    req(
       S['Tablero y mediciones'],
-      'tipo_bateria',
-      'Tipo de batería instalada',
+      'baterias',
+      'Batería instalada',
+      v.materiales.some(m => m.bateria) || lleno(v.tipo_bateria),
     );
 
   // 4 · Tablero y mediciones: corrientes
@@ -448,20 +456,14 @@ export function requisitosVisita(v: Visita, c: ContextoReglas): Requisito[] {
     );
   }
 
-  // 6 · Materiales (opcionales; si se agrega uno, debe estar completo)
+  // 6 · Materiales (opcionales; si se agrega uno, debe estar completo). Las baterías se llenan en
+  // «Cambio de baterías» (sección 4): ahí se piden.
   v.materiales.forEach((m, i) => {
-    req(
-      S['Materiales'],
-      `material.${i}.desc`,
-      `Descripción del material #${i + 1}`,
-      lleno(m.desc),
-    );
-    req(
-      S['Materiales'],
-      `material.${i}.cant`,
-      `Cantidad del material #${i + 1}`,
-      (m.cant ?? 0) > 0,
-    );
+    const s = m.bateria ? S['Tablero y mediciones'] : S['Materiales'];
+    const k = m.bateria ? 'bateria' : 'material';
+    const n = m.bateria ? 'de la batería' : `del material #${i + 1}`;
+    req(s, `${k}.${i}.desc`, `Descripción ${n}`, lleno(m.desc));
+    req(s, `${k}.${i}.cant`, `Cantidad ${n}`, (m.cant ?? 0) > 0);
   });
 
   // 7 · Fotografías (excepción E2: 1 obligatoria)
@@ -505,3 +507,27 @@ export const resumenPersonal = (p: Visita['personal']) =>
     .filter(x => x.nombre)
     .map(x => `${x.nombre}${x.cargo ? ` (${x.cargo})` : ''}`)
     .join(', ');
+
+/**
+ * Cambio de baterías: con «NO» no quedan baterías en los materiales, y `tipo_bateria` se deriva de las
+ * que quedaron (lo que muestran el PDF, el detalle y el CSV). Si no hay ninguna (una inspección o una
+ * cola de una versión anterior), se conserva el `tipo_bateria` que trae. Lo usan la app y el servidor.
+ */
+export function conBaterias<
+  T extends Pick<Visita, 'cambio_baterias' | 'tipo_bateria' | 'materiales'>,
+>(v: T): T {
+  const materiales =
+    v.cambio_baterias === 'SI'
+      ? v.materiales
+      : v.materiales.filter(m => !m.bateria);
+  const baterias = materiales.filter(m => m.bateria && m.desc);
+  return {
+    ...v,
+    materiales,
+    tipo_bateria: baterias.length
+      ? baterias.map(m => m.desc).join(', ')
+      : v.cambio_baterias === 'SI'
+        ? v.tipo_bateria
+        : null,
+  };
+}
