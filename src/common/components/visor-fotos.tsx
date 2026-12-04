@@ -30,6 +30,7 @@ export function VisorFotos({
   const arrastre = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => setZoom({ s: 1, x: 0, y: 0 }), [i]);
   const toque = useRef<number | null>(null);
+  const dosDedos = useRef(false);
   const n = fotos.length;
   const mover = (d: number) => setI(x => (x + d + n) % n);
   const cerrar = useRef(onCerrar);
@@ -80,17 +81,29 @@ export function VisorFotos({
       aria-modal="true"
       aria-label="Fotografía"
       onClick={onCerrar}
-      onTouchStart={e => (toque.current = e.touches[0]?.clientX ?? null)}
+      onTouchStart={e => {
+        // Un segundo dedo (pellizco para acercar) anula el deslizamiento de este gesto.
+        if (e.touches.length > 1) dosDedos.current = true;
+        else {
+          dosDedos.current = false;
+          toque.current = e.touches[0]?.clientX ?? null;
+        }
+      }}
       onTouchEnd={e => {
         const x = e.changedTouches[0]?.clientX;
+        // Con la pantalla acercada (zoom del teléfono), deslizar mueve la foto: no cambia de foto.
+        const acercadaEnTelefono = (window.visualViewport?.scale ?? 1) > 1.05;
         if (
           toque.current !== null &&
           x !== undefined &&
           n > 1 &&
+          !dosDedos.current &&
+          !acercadaEnTelefono &&
+          e.touches.length === 0 &&
           Math.abs(x - toque.current) > 50
         )
           mover(x < toque.current ? 1 : -1);
-        toque.current = null;
+        if (e.touches.length === 0) toque.current = null;
       }}
     >
       {/* La clave por foto evita que quede a la vista la anterior mientras carga la nueva. */}
